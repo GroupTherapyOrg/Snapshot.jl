@@ -42,16 +42,21 @@ _verifier_node() = `$(NodeJS_24_jll.node())`
 include("types.jl")
 include("analysis.jl")
 include("run_bonds.jl")
+include("wasm_backend.jl")
+include("bridge.jl")
 include("extract.jl")
 include("imagecells.jl")
 include("compile.jl")
 include("oracle.jl")
 include("pluto_css.jl")
 include("exporter.jl")
+include("cache.jl")
 
 export export_notebook, generate_wasm_islands, inject_islands_script
 export extract_groups, compile_group, differential_oracle, write_island_assets
 export ExtractedGroup, CompiledIsland, OracleResult, RunningNotebook
 export bound_variable_connections_graph
+export WasmPlatformSpec, WasmTargetMeta, wasm_platform_triplet
+export snapshot_engine_fingerprint, notebook_export_cache_key
 
 end # module

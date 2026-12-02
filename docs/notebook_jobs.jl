@@ -13,12 +13,19 @@ function notebook_jobs()
     here = @__DIR__
     corpus = joinpath(here, "..", "test", "notebooks", "featured")
     feat = sort(filter(f -> endswith(f, ".jl") && !occursin("backup", f), readdir(corpus)))
-    # demos first (guaranteed-interactive showcases), then the featured corpus
-    jobs = Tuple{String,String}[
+    # Flagship v0.7 showcases first, then demos, then the remaining featured corpus
+    featured_first = ["svd_geometry.jl", "monte_carlo_clt.jl"]
+    jobs = Tuple{String,String}[]
+    for f in featured_first
+        p = joinpath(corpus, f)
+        isfile(p) && push!(jobs, (p, replace(splitext(f)[1], " " => "_")))
+    end
+    push!(jobs,
         (joinpath(here, "..", "test", "notebooks", "demo.jl"), "wasm_islands_demo"),
         (joinpath(here, "..", "test", "notebooks", "two_groups.jl"), "two_groups"),
-    ]
+    )
     for f in feat
+        f in featured_first && continue
         push!(jobs, (joinpath(corpus, f), replace(splitext(f)[1], " " => "_")))
     end
     return jobs

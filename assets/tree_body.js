@@ -29,7 +29,7 @@ const _tree_leaf = (d, t) => {
         case "int": return d.w === 1 ? (t.x === "1" || t.x === "true" ? "true" : "false") : t.x
         case "bits": return _julia_float_str(t.x)
         case "char": return "'" + String.fromCodePoint(Number(t.x)) + "'"
-        case "str": return JSON.stringify(new TextDecoder().decode(Uint8Array.from(t.s)))
+        case "str": return JSON.stringify(typeof t.s === "string" ? t.s : new TextDecoder().decode(Uint8Array.from(t.s)))
         default: throw new Error("tree leaf unsupported: " + d.k)
     }
 }

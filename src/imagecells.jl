@@ -5,34 +5,17 @@
 # imports reuse wasm module name "canvas2d" (with Snapshot-distinct op
 # names) so the shim's and oracle's existing canvas plumbing applies untouched.
 
-# Value-returning import stubs: `Base.inferencebarrier(0)::Int64` keeps
-# inference from const-folding the stub's return into compiled callers (the
-# F-007 gotcha); `donotdelete` keeps the call alive.
+# Host-import stubs on the "canvas2d" module (compiled directly by WasmTarget
+# v0.7+ via `host_modules = ["snapshot_io", "canvas2d"]`, matching WasmMakie v0.2).
 @noinline function _ipx_begin(w::Int64, h::Int64)::Int64
-    Base.donotdelete(w, h)
-    Base.inferencebarrier(0)::Int64
+    ccall((:ipx_begin, "canvas2d"), Int64, (Int64, Int64), w, h)
 end
 @noinline function _ipx_push(r::Int64, g::Int64, b::Int64, a::Int64)::Int64
-    Base.donotdelete(r, g, b, a)
-    Base.inferencebarrier(0)::Int64
+    ccall((:ipx_push, "canvas2d"), Int64, (Int64, Int64, Int64, Int64), r, g, b, a)
 end
 @noinline function _ipx_blit(x::Float64, y::Float64, w::Float64, h::Float64)::Int64
-    Base.donotdelete(x, y, w, h)
-    Base.inferencebarrier(0)::Int64
+    ccall((:ipx_blit, "canvas2d"), Int64, (Float64, Float64, Float64, Float64), x, y, w, h)
 end
-
-"Import spec rows in WasmMakie.import_specs' shape (consumed by compile.jl)."
-const IMG_IMPORT_SPECS = [
-    (func=_ipx_begin, mod="canvas2d", name="ipx_begin",
-     params=[:I64, :I64], ret=:I64,
-     arg_types=(Int64, Int64), return_type=Int64),
-    (func=_ipx_push, mod="canvas2d", name="ipx_push",
-     params=[:I64, :I64, :I64, :I64], ret=:I64,
-     arg_types=(Int64, Int64, Int64, Int64), return_type=Int64),
-    (func=_ipx_blit, mod="canvas2d", name="ipx_blit",
-     params=[:F64, :F64, :F64, :F64], ret=:I64,
-     arg_types=(Float64, Float64, Float64, Float64), return_type=Int64),
-]
 
 # Same contract as WasmMakie's js_glue(): a script defining
 # `canvas2d_imports = (ctx) => ({ name: fn, … })`. Pixel semantics follow

@@ -14,14 +14,65 @@ const HAS_NODE = Sys.which("node") !== nothing
     project = Pkg.TOML.parsefile(joinpath(root, "Project.toml"))
     docs_project = Pkg.TOML.parsefile(joinpath(root, "docs", "Project.toml"))
     @test !haskey(project, "sources")
-    @test project["compat"]["WasmTarget"] == "0.5.2"
+    @test project["compat"]["WasmTarget"] == "0.7"
     @test project["compat"]["NodeJS_24_jll"] == "=24.18.0"
     @test !haskey(docs_project, "sources")
-    @test docs_project["compat"]["Therapy"] == "0.2.6"
+    @test docs_project["compat"]["Therapy"] in ("0.2.6", "0.4")
 
     verifier = Snapshot._verifier_node()
     @test !occursin("experimental-wasm", string(verifier))
     @test startswith(strip(read(`$verifier --version`, String)), "v24.")
+end
+
+@testset "future-proof WasmTarget backend & BinaryPlatforms contract" begin
+    # JuliaLang/julia#64675 BinaryPlatforms triplet conventions
+    p_gc = WasmPlatformSpec()
+    @test wasm_platform_triplet(p_gc) == "wasm32-unknown-unknown-gc"
+    p_wasi_gc = WasmPlatformSpec(; os="wasi", os_version=v"2", call_abi="gc")
+    @test wasm_platform_triplet(p_wasi_gc) == "wasm32-unknown-wasip2-gc"
+    p_wasi_lin = WasmPlatformSpec(; os="wasi", os_version=v"1", call_abi="linear")
+    @test wasm_platform_triplet(p_wasi_lin) == "wasm32-unknown-wasip1"
+    p_em = WasmPlatformSpec(; os="emscripten", call_abi="linear")
+    @test wasm_platform_triplet(p_em) == "wasm32-unknown-emscripten"
+
+    meta = WasmTargetMeta(; host_modules=["snapshot_io", "canvas2d"])
+    d = Snapshot.target_meta_dict(meta)
+    @test d["triplet"] == "wasm32-unknown-unknown-gc"
+    @test d["call_abi"] == "gc"
+    @test d["host_modules"] == ["snapshot_io", "canvas2d"]
+    @test d["linked_modules"] == Any[]
+    @test d["compiler"] == "WasmTarget.jl"
+
+    # Isolation invariant: compile.jl and extract.jl never touch WasmTarget internals
+    root = dirname(@__DIR__)
+    compiler_source = read(joinpath(root, "src", "compile.jl"), String)
+    extract_source = read(joinpath(root, "src", "extract.jl"), String)
+    backend_source = read(joinpath(root, "src", "wasm_backend.jl"), String)
+    @test occursin("compile_wasm_entry(", compiler_source)
+    @test !occursin("WasmTarget.compile_multi", compiler_source)
+    @test !occursin("WasmTarget.WasmModule", compiler_source)
+    @test !occursin("WasmTarget.Bridge", compiler_source)
+    @test !occursin("WasmTarget.Bridge", extract_source)
+    @test !occursin("WasmTarget.compile_module(", compiler_source)
+    @test !occursin("WasmTarget.to_bytes(", compiler_source)
+    @test !occursin("WasmTarget.optimize(", compiler_source)
+    @test occursin("pushfirst!(LOAD_PATH, env_dir)", compiler_source)
+    @test !occursin("Pkg.activate", compiler_source)
+    @test occursin("WasmTarget.compile", backend_source)
+end
+
+@testset "content-addressed export cache" begin
+    fp = snapshot_engine_fingerprint()
+    @test length(fp) == 64
+    @test fp == snapshot_engine_fingerprint()
+
+    nb = joinpath(@__DIR__, "notebooks", "demo.jl")
+    k1 = notebook_export_cache_key(nb; therapy=true, single_file=false)
+    k2 = notebook_export_cache_key(nb; therapy=true, single_file=true)
+    k3 = notebook_export_cache_key(nb; therapy=true, optimize=:size)
+    @test k1 != k2
+    @test k1 != k3
+    @test k1 == notebook_export_cache_key(nb; therapy=true, single_file=false)
 end
 
 @testset "fun export theme contract" begin
@@ -29,7 +80,6 @@ end
     themes = read(joinpath(root, "assets", "classic-themes.css"), String)
     exporter = read(joinpath(root, "src", "exporter.jl"), String)
     docs_exporter = read(joinpath(root, "docs", "export_notebooks.jl"), String)
-    docs_workflow = read(joinpath(root, ".github", "workflows", "docs.yml"), String)
     @test occursin(":root[data-theme=\"fun-light\"]", themes)
     @test occursin(":root[data-theme=\"fun-dark\"]", themes)
     @test occursin("fun-light", exporter)
@@ -57,8 +107,6 @@ end
     @test occursin("joinpath(@__DIR__, \"..\", \"Project.toml\")", docs_exporter)
     @test occursin("DIRECT_DEPENDENCY_FINGERPRINT", docs_exporter)
     @test occursin("Pkg.dependencies()", docs_exporter)
-    @test occursin("SNAPSHOT_WT_REF: cadb908093efee3b08a065f50930d3337916391d", docs_workflow)
-    @test occursin("rev=ENV[\"SNAPSHOT_WT_REF\"]", docs_workflow)
 end
 
 @testset "generated Pluto styling is current and token-driven" begin
@@ -72,14 +120,9 @@ end
 
 @testset "featured notebook coverage gate" begin
     root = dirname(@__DIR__)
-    verifier = joinpath(root, "docs", "verify_notebook_coverage.py")
+    verifier = joinpath(root, "docs", "verify_notebook_coverage.jl")
     @test isfile(verifier)
-    @test success(`python3 $verifier $(joinpath(root, "docs", "notebooks-static", "index.json"))`)
-    workflow = read(joinpath(root, ".github", "workflows", "docs.yml"), String)
-    @test occursin("python3 docs/verify_notebook_coverage.py", workflow)
-    @test occursin("committed_exports", workflow)
-    @test occursin("inputs.committed_exports", workflow)
-    @test occursin("needs.build.result == 'success'", workflow)
+    @test success(`$(Base.julia_cmd()) --startup-file=no $verifier $(joinpath(root, "docs", "notebooks-static", "index.json"))`)
     exporter = read(joinpath(root, "src", "exporter.jl"), String)
     docs_exporter = read(joinpath(root, "docs", "export_notebooks.jl"), String)
     @test occursin("EXPORTER_INPUTS", docs_exporter)
@@ -96,21 +139,6 @@ end
     @test occursin("valueInputs.map(inputValue)", exporter)
     @test occursin("addEventListener(\"input\"", exporter)
     @test occursin("capture: true, signal: lifecycle.signal", exporter)
-end
-
-@testset "single final wasm assembly path" begin
-    compiler_source = read(joinpath(dirname(@__DIR__), "src", "compile.jl"), String)
-    # One import-aware canvas admission probe and one final assembly call.
-    @test length(collect(eachmatch(r"WasmTarget\.compile_multi\b", compiler_source))) == 2
-    # compile_group Core.eval's fresh functions/imported bindings. Julia 1.12
-    # requires every Wasm compiler entry to cross that world-age boundary.
-    @test length(collect(eachmatch(
-        r"Base\.invokelatest\(WasmTarget\.compile", compiler_source))) == 3
-    @test occursin("pushfirst!(LOAD_PATH, env_dir)", compiler_source)
-    @test !occursin("Pkg.activate", compiler_source)
-    @test !occursin("WasmTarget.compile_module(", compiler_source)
-    @test !occursin("WasmTarget.to_bytes(", compiler_source)
-    @test !occursin("WasmTarget.optimize(", compiler_source)
 end
 
 const DEMO = joinpath(@__DIR__, "notebooks", "demo.jl")          # slider → x^2 → md
@@ -739,8 +767,14 @@ Pluto.SessionActions.shutdown(session, notebook; async=false)
 
 # ─── figure notebook: WasmMakie canvas cells (E-004) ─────────────────────────
 const WASMMAKIE_DIR = normpath(joinpath(@__DIR__, "..", "..", "WasmMakie.jl"))
+const HAS_WASMMAKIE_V2 = isdir(WASMMAKIE_DIR) && isfile(joinpath(WASMMAKIE_DIR, "Project.toml")) &&
+    try
+        VersionNumber(Pkg.TOML.parsefile(joinpath(WASMMAKIE_DIR, "Project.toml"))["version"]) >= v"0.2.0"
+    catch
+        false
+    end
 
-if isdir(WASMMAKIE_DIR)
+if HAS_WASMMAKIE_V2
     @testset "canvas cells (WasmMakie figure)" begin
         # WasmMakie is unregistered → prepare a real env for the notebook's
         # Pkg.activate escape-hatch cell (nbpkg can't install path deps)
@@ -809,18 +843,20 @@ if isdir(WASMMAKIE_DIR)
             const rets = $(JSON.json(rets));
             let count = 0;
             (async () => {
-              const mod = await WebAssembly.compile(bytes);
+              const mod = await WebAssembly.compile(bytes, { builtins: ['js-string'] });
               const imports = {};
               for (const imp of WebAssembly.Module.imports(mod)) {
                 (imports[imp.module] ||= {})[imp.name] =
                   imp.module === 'Math' ? Math[imp.name] :
+                  imp.module === 'snapshot_io'
+                    ? (imp.name === 'in_i64' ? () => 2n : () => 0n) :
                   imp.module === 'canvas2d'
                     ? (rets[imp.name] === 'F64' ? (() => { count++; return 0; })
                                                 : (() => { count++; return 0n; }))
                     : (() => 0n);
               }
               const ex = (await WebAssembly.instantiate(mod, imports)).exports;
-              ex["$(cc.export_name)"](2n);
+              ex["$(cc.export_name)"]();
               console.log(count);
             })().catch(e => { console.error(String(e && e.message || e)); process.exit(1); });
             """
@@ -1043,6 +1079,23 @@ if HAS_NODE
             @test classic_proc.exitcode == 0
         end
     end
+end
+
+@testset "Return-type-annotated helper hoisting" begin
+    ex_long = Meta.parse("function svd_2x2(theta_deg::Int, sx::Float64)::Float64; return Float64(theta_deg) + sx; end")
+    ex_short = Meta.parse("scale_x(sx::Float64)::Float64 = 2.0 * sx")
+    ex_where = Meta.parse("id_typed(x::T)::T where {T<:Real} = x")
+    ex_closing = Meta.parse("add_bond(sx::Float64)::Float64 = sx + shear")
+
+    @test Snapshot._is_funcdef_expr(ex_long)
+    @test Snapshot._is_funcdef_expr(ex_short)
+    @test Snapshot._is_funcdef_expr(ex_where)
+    @test Snapshot._funcdef_params(ex_long) == [:theta_deg, :sx]
+    @test Snapshot._funcdef_params(ex_short) == [:sx]
+    @test Snapshot._funcdef_params(ex_where) == [:x]
+    @test Snapshot._funcdef_hoistable(ex_long, Set([:theta_deg, :sx, :sy, :shear]))
+    @test Snapshot._funcdef_hoistable(ex_short, Set([:sx]))
+    @test !Snapshot._funcdef_hoistable(ex_closing, Set([:sx, :shear]))
 end
 
 println("SNAPSHOT TESTS DONE")

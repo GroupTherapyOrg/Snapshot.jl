@@ -14,7 +14,6 @@
 import Pluto
 import JSON
 import Random
-import WasmTarget
 import Base64
 
 
@@ -119,7 +118,7 @@ function _wasm_bodies(
         v
     end
     sample_trees = [
-        Any[WasmTarget.Bridge.value_to_tree(island.arg_descs[j],
+        Any[bridge_value_to_tree(island.arg_descs[j],
                 _coerce_sample(island.arg_types[j], transform_one(j, combo[j])))
             for j in eachindex(island.arg_descs)]
         for combo in samples
@@ -128,15 +127,12 @@ function _wasm_bodies(
     calls = String[]
     for (si, _) in enumerate(samples)
         for c in island.cells
-            # canvas cells: the body is the recorded canvas2d call stream
-            # (reset → call → snapshot), compared against the host stream
-            # embedded in the native html body (E-004 stream-equality oracle)
             body_js = c.kind == "tree" ?
-                "pluto_tree_body(cdescs[$(repr(c.cell_id))], walk(cdescs[$(repr(c.cell_id))], ex.$(c.export_name)(...args)))" :
+                "(ex.$(c.export_name)(), pluto_tree_body(cdescs[$(repr(c.cell_id))], tape.readTree(cdescs[$(repr(c.cell_id))])))" :
                 c.kind == "canvas" ?
-                "(stream.length = 0, ex.$(c.export_name)(...args), stream.slice())" :
-                "readStr(ex.$(c.export_name)(...args))"
-            push!(calls, """  { const args = strees[$(si - 1)].map((t, j) => build(adescs[j], t));
+                "(stream.length = 0, ex.$(c.export_name)(), stream.slice())" :
+                "(ex.$(c.export_name)(), tape.readString())"
+            push!(calls, """  { loadArgs(strees[$(si - 1)]);
       try { out[$(si - 1)][$(repr(c.cell_id))] = {ok: true, body: $(body_js)}; }
       catch (e) { out[$(si - 1)][$(repr(c.cell_id))] = {ok: false, err: String(e && e.message || e)}; } }""")
         end
@@ -144,10 +140,10 @@ function _wasm_bodies(
     script = """
     const fs = require('fs');
     const bytes = fs.readFileSync(process.argv[2]);
+    $(BRIDGE_TAPE_JS)
     (async () => {
-      // builtins: WasmTarget emits wasm:js-string imports for string production
-      // (axis labels, string(::Complex/::Float64)); the engine provides them.
       const mod = await WebAssembly.compile(bytes, { builtins: ['js-string'] });
+      const tape = createSnapshotTape();
       const imports = {};
       // canvas recorder (mirrors WasmMakie's wasm_stream_check.js): wrap the
       // group's OWN glue against a mock ctx so glue-side state still runs
@@ -175,28 +171,22 @@ function _wasm_bodies(
         }
       }
       for (const imp of WebAssembly.Module.imports(mod)) {
-        if (imp.module === 'wasm:js-string') continue;   // provided by builtins
+        if (imp.module === 'wasm:js-string') continue;
         (imports[imp.module] ||= {})[imp.name] =
-          imp.module === 'Math' ? Math[imp.name]
+          imp.module === '$(SNAPSHOT_IO_MODULE)' ? tape.imports[imp.name]
+          : imp.module === 'Math' ? Math[imp.name]
           : (imp.module === 'canvas2d' && canvas2d) ? canvas2d[imp.name]
-          // `false`, not 0: an i64-returning import needs BigInt/Boolean/String at the
-          // boundary (ToBigInt(Number) throws "Cannot convert 0 to a BigInt"). `false`
-          // works for BOTH i64 (→0n) and numeric (→0) results — fixes canvas/plot cells.
           : (() => false);
       }
       const ex = (await WebAssembly.instantiate(mod, imports)).exports;
-      const readStr = (ref) => {
-        const len = Number(ex._str_len(ref));
-        const b = new Uint8Array(len);
-        for (let i = 1; i <= len; i++) b[i-1] = Number(ex._str_byte(ref, BigInt(i)));
-        return new TextDecoder().decode(b);
-      };
       const adescs = $(JSON.json(island.arg_descs));
       const strees = $(JSON.json(sample_trees));
       const cdescs = $(JSON.json(cdescs));
-      $(WasmTarget.Bridge.BUILD_JS)
-      $(WasmTarget.Bridge.WALK_JS)
       $(TREE_BODY_JS())
+      const loadArgs = (row) => {
+        tape.reset();
+        for (let j = 0; j < adescs.length; j++) tape.pushTree(adescs[j], row[j]);
+      };
       const out = Array.from({length: $(length(samples))}, () => ({}));
     $(join(calls, "\n"))
       console.log(JSON.stringify(out));

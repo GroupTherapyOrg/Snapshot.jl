@@ -24,7 +24,6 @@ import Pluto
 import Pluto: Notebook, Cell, ServerSession
 import PlutoDependencyExplorer
 import UUIDs: UUID
-import WasmTarget
 import Dates
 import Markdown
 import InteractiveUtils
@@ -100,7 +99,7 @@ function _is_funcdef_expr(ex)
     ex.head === :function && return true
     if ex.head === :(=)
         lhs = ex.args[1]
-        while lhs isa Expr && lhs.head === :where
+        while lhs isa Expr && lhs.head in (:where, :(::))
             lhs = lhs.args[1]
         end
         return lhs isa Expr && lhs.head === :call
@@ -141,7 +140,7 @@ end
 def with `f(n) = …` does NOT close over a bond named `n`)."
 function _funcdef_params(def::Expr)
     sig = def.args[1]
-    while sig isa Expr && sig.head === :where
+    while sig isa Expr && sig.head in (:where, :(::))
         sig = sig.args[1]
     end
     params = Symbol[]
@@ -1350,10 +1349,10 @@ function extract_groups(
             # arg and bake the key⇒value lookup into the fn body. The shim/oracle
             # must then send the raw key (transform=nothing) — wasm does the map.
             bake = nothing
-            if !WasmTarget.Bridge.args_supported(typeof(v)) &&
+            if !bridge_args_supported(typeof(v)) &&
                bond_transform !== nothing &&
                all(p -> _bakeable(p[2]), bond_transform) &&
-               all(p -> WasmTarget.Bridge.args_supported(typeof(p[1])), bond_transform)
+               all(p -> bridge_args_supported(typeof(p[1])), bond_transform)
                 hit = findfirst(p -> isequal(p[2], v), bond_transform)
                 if hit !== nothing
                     bake = bond_transform
@@ -1368,7 +1367,7 @@ function extract_groups(
             push!(arg_types, typeof(v))
             # the bridge marshals Int/UInt/Float/Bool/Char/String/Tuple/
             # NamedTuple/struct/Vector (nested) — anything outside is honest
-            if !WasmTarget.Bridge.args_supported(typeof(v))
+            if !bridge_args_supported(typeof(v))
                 push!(reasons, "bond $(n) value type $(typeof(v)) is outside the bridge universe")
             end
         end

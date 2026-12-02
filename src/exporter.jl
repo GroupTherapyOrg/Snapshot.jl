@@ -480,6 +480,12 @@ function export_notebook(
     # Portable delivery: one double-clickable HTML file with all
     # Snapshot-generated runtime assets embedded in the document.
     single_file::Bool=false,
+    # Optional content-addressed export cache directory (also configurable via
+    # SNAPSHOT_CACHE_DIR). Opt out with use_cache=false or SNAPSHOT_CACHE=0.
+    cache_dir::Union{Nothing,AbstractString}=let d = get(ENV, "SNAPSHOT_CACHE_DIR", "")
+        isempty(d) ? nothing : d
+    end,
+    use_cache::Bool=true,
 )
     single_file && fragment && throw(ArgumentError(
         "single_file=true cannot be combined with fragment=true; use the ordinary split export for Therapy embedding"))
@@ -488,6 +494,25 @@ function export_notebook(
     mkpath(output_dir)
     jl_contents = read(notebook_path, String)
     name = without_pluto_file_extension(basename(notebook_path))
+
+    # Content-addressed cache lookup (skipped when force_fallback_bonds validation
+    # or explicit opt-out applies; only hits after validating cache_key).
+    cache_key = nothing
+    if use_cache && cache_dir !== nothing && get(ENV, "SNAPSHOT_CACHE", "1") != "0" && isempty(force_fallback_bonds)
+        cache_key = notebook_export_cache_key(
+            notebook_path;
+            islands, therapy, theme_picker, single_file, fragment,
+            fragment_dependencies, assets_base, optimize, verify,
+            oracle_samples, max_wasm_size_per_group, force_fallback_bonds,
+            baked_state, baked_notebookfile, disable_ui, pluto_cdn_root,
+            shared_fonts_path,
+        )
+        restored = restore_cached_export(cache_dir, cache_key, output_dir, name)
+        if restored !== nothing
+            @info "🏝️ notebook export cache hit" notebook = basename(notebook_path) key = cache_key[1:12]
+            return restored
+        end
+    end
 
     own_session = session === nothing
     session = something(session, Pluto.ServerSession())
@@ -550,6 +575,9 @@ function export_notebook(
             write(frag_path, generate_therapy_html(notebook, output_dir, name, islands_dirname;
                 theme_picker=false, fragment=true, fragment_dependencies, assets_base))
         end
+        if cache_key !== nothing && cache_dir !== nothing
+            store_cached_export(cache_dir, cache_key, output_dir, name)
+        end
         return export_html_path
     end
     statefile_js = if baked_state
@@ -586,6 +614,9 @@ function export_notebook(
     )
     islands_dirname !== nothing && (html = inject_islands_script(html, islands_dirname))
     write(export_html_path, html)
+    if cache_key !== nothing && cache_dir !== nothing
+        store_cached_export(cache_dir, cache_key, output_dir, name)
+    end
     export_html_path
 end
 

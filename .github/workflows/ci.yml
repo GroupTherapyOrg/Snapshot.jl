@@ -9,26 +9,91 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  scope:
+    name: Classify changed scope
+    runs-on: ubuntu-latest
+    outputs:
+      run_pkg: ${{ steps.classify.outputs.run_pkg }}
+      run_browser: ${{ steps.classify.outputs.run_browser }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+      - id: classify
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" != "pull_request" ]] || [[ "${{ github.event.head_commit.message }}" == *"[ci full]"* ]]; then
+            echo "run_pkg=true" >> "$GITHUB_OUTPUT"
+            echo "run_browser=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base_sha="${{ github.event.pull_request.base.sha }}"
+          changed=$(git diff --name-only "${base_sha}...HEAD" || true)
+          if [[ -z "$changed" ]]; then
+            echo "run_pkg=true" >> "$GITHUB_OUTPUT"
+            echo "run_browser=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          run_pkg="false"
+          run_browser="false"
+          while IFS= read -r f; do
+            case "$f" in
+              docs/src/*|docs/input.css|docs/assets/*|docs/app.jl|docs/Project.toml|README.md|CHANGELOG.md)
+                ;;
+              src/*|assets/*|Project.toml|.github/workflows/ci.yml)
+                run_pkg="true"
+                run_browser="true"
+                ;;
+              test/*)
+                run_pkg="true"
+                [[ "$f" == *e2e* || "$f" == *smoke* || "$f" == *fractals* ]] && run_browser="true"
+                ;;
+              *)
+                run_pkg="true"
+                run_browser="true"
+                ;;
+            esac
+          done <<< "$changed"
+          echo "run_pkg=${run_pkg}" >> "$GITHUB_OUTPUT"
+          echo "run_browser=${run_browser}" >> "$GITHUB_OUTPUT"
+
   bundled-verifier:
+    needs: scope
+    if: ${{ needs.scope.outputs.run_pkg == 'true' }}
     name: Bundled Node 24 (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
         with:
           version: '1.12'
       - uses: julia-actions/cache@d10a6fd8f31b12404a54613ebad242900567f2b9 # v2
-      - name: Export and verify with no ambient Node
+      - name: Instantiate and verify bundled Node 24 without ambient Node
         shell: bash
         run: |
-          julia --project=. -e 'using Pkg; Pkg.instantiate()'
-          julia --project=. -e '
+          julia --startup-file=no --project=. -e '
+            using Pkg
+            try
+              Pkg.instantiate()
+            catch
+              withenv("JULIA_PKG_SERVER" => "") do
+                Pkg.Registry.update()
+                Pkg.resolve()
+                Pkg.instantiate()
+              end
+            end
+          '
+          julia --startup-file=no --project=. -e '
             using Snapshot
             withenv("PATH" => mktempdir()) do
               node = Snapshot._verifier_node()
@@ -43,8 +108,10 @@ jobs:
           '
 
   portable-windows:
+    needs: scope
+    if: ${{ needs.scope.outputs.run_browser == 'true' }}
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
@@ -56,18 +123,26 @@ jobs:
           # Deliberately older ambient runtime: export verification must still
           # use the bundled Node 24 JLL rather than whatever is on PATH.
           node-version: '20'
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/AppData/Local/ms-playwright
+          key: pw-win-1.59.1-chromium
       - name: Install Chromium for portable-export smoke test
         run: |
           npm install --no-save playwright@1.59.1
-          npx playwright install chromium
+          if ("${{ steps.pw-cache.outputs.cache-hit }}" -ne "true") { npx playwright install chromium }
       - name: Run Windows portable-export browser test
         run: |
-          julia --project=. -e 'using Pkg; Pkg.instantiate()'
+          julia --startup-file=no --project=. -e 'using Pkg; try; Pkg.instantiate(); catch; withenv("JULIA_PKG_SERVER" => "") do; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate(); end; end'
           $out = Join-Path $env:RUNNER_TEMP 'snapshot preview alpha'
-          julia --project=. test/windows_portable_smoke.jl $out
+          julia --startup-file=no --project=. test/windows_portable_smoke.jl $out
           node test/islands_smoke.mjs $out demo.html --file --require-island
 
   fractals-browser:
+    needs: scope
+    if: ${{ needs.scope.outputs.run_browser == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -79,15 +154,25 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-linux-1.59.1-chromium-firefox
       - name: Install browser engines
         run: |
           npm install --no-save playwright@1.59.1
-          npx playwright install --with-deps chromium firefox
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium firefox
+          else
+            npx playwright install --with-deps chromium firefox
+          fi
       - name: Export the featured fractals notebook
         run: |
-          julia --project=. -e 'using Pkg; Pkg.instantiate()'
-          julia --project=. -e 'using Snapshot; export_notebook("test/notebooks/featured/fractals.jl"; output_dir="fractals-http")'
-          julia --project=. -e 'using Snapshot; export_notebook("test/notebooks/featured/fractals.jl"; output_dir="fractals-file", single_file=true)'
+          julia --startup-file=no --project=. -e 'using Pkg; try; Pkg.instantiate(); catch; withenv("JULIA_PKG_SERVER" => "") do; Pkg.Registry.update(); Pkg.resolve(); Pkg.instantiate(); end; end'
+          julia --startup-file=no --project=. -e 'using Snapshot; export_notebook("test/notebooks/featured/fractals.jl"; output_dir="fractals-http")'
+          julia --startup-file=no --project=. -e 'using Snapshot; export_notebook("test/notebooks/featured/fractals.jl"; output_dir="fractals-file", single_file=true)'
       - name: Assert slider changes rendered pixels
         run: |
           SNAPSHOT_BROWSER=chromium node test/e2e_fractals.mjs fractals-http fractals.html
@@ -98,8 +183,10 @@ jobs:
           SNAPSHOT_BROWSER=chromium node test/e2e_fractals.mjs fractals-http fractals.html --simulate-unsupported-wasm
 
   test:
+    needs: scope
+    if: ${{ needs.scope.outputs.run_pkg == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
@@ -110,13 +197,17 @@ jobs:
         with:
           node-version: '24'
       - name: Run tests
-        env:
-          JULIA_PKG_SERVER: ""
         run: |
-          julia --project=. -e '
+          julia --startup-file=no --project=. -e '
             using Pkg
-            try; Pkg.Registry.rm("General"); catch; end
-            Pkg.Registry.add("General")
-            Pkg.instantiate()
+            try
+              Pkg.instantiate()
+            catch
+              withenv("JULIA_PKG_SERVER" => "") do
+                Pkg.Registry.update()
+                Pkg.resolve()
+                Pkg.instantiate()
+              end
+            end
             Pkg.test()
           '
