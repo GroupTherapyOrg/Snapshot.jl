@@ -372,9 +372,8 @@ PLUTO_PROJECT_TOML_CONTENTS = """
 PlutoUI = "7f904dfe-b85e-4ff6-b463-dae2292396a8"
 WasmMakie = "782397d3-b2e0-4093-86f4-3070b4a5c6bd"
 
-
 [compat]
-PlutoUI = "~0.7.83"
+PlutoUI = "~0.7.84"
 WasmMakie = "0.2"
 """
 
@@ -384,7 +383,7 @@ PLUTO_MANIFEST_TOML_CONTENTS = """
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "dae1977a33fb7f6d7eaebd35a35d4839eb384b01"
+project_hash = "aac0d40fa64109c267bf5a0444dcfc57e4f1a061"
 
 [[deps.AbstractPlutoDingetjes]]
 git-tree-sha1 = "e71ee7b4aa06b045259a7d6101e1cb45ad140bce"

@@ -47,6 +47,9 @@ synthetic grayscale image with plain `for` loops and then dither it with code we
 write from scratch.
 """
 
+# ╔═╡ 7fdbbb73-dbe6-582e-8a6b-2312acf62751
+TableOfContents()
+
 # ╔═╡ 43744742-b8c7-4506-8ed6-1729fcd19321
 md"""
 ## A synthetic test image
@@ -321,9 +324,8 @@ PLUTO_PROJECT_TOML_CONTENTS = """
 PlutoUI = "7f904dfe-b85e-4ff6-b463-dae2292396a8"
 WasmMakie = "782397d3-b2e0-4093-86f4-3070b4a5c6bd"
 
-
 [compat]
-PlutoUI = "~0.7.83"
+PlutoUI = "~0.7.84"
 WasmMakie = "0.2"
 """
 
@@ -333,7 +335,7 @@ PLUTO_MANIFEST_TOML_CONTENTS = """
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "dae1977a33fb7f6d7eaebd35a35d4839eb384b01"
+project_hash = "aac0d40fa64109c267bf5a0444dcfc57e4f1a061"
 
 [[deps.AbstractPlutoDingetjes]]
 git-tree-sha1 = "e71ee7b4aa06b045259a7d6101e1cb45ad140bce"
@@ -594,6 +596,7 @@ version = "1.64.0+1"
 
 # ╔═╡ Cell order:
 # ╟─9258ccd2-c6ef-4fff-b7bf-13f09dfd5b42
+# ╟─7fdbbb73-dbe6-582e-8a6b-2312acf62751
 # ╠═5627c4c8-5c3c-11ec-3a25-fdc505adbe69
 # ╟─43744742-b8c7-4506-8ed6-1729fcd19321
 # ╠═1e9359f2-59c1-4910-b00f-81dc74f889ae

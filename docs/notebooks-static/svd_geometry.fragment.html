@@ -213,7 +213,7 @@ pre,table,bond,.markdown,img{max-width:100%}
    272px page overflow + sliders in the gutter). Flow them inline instead — `position:
    static` also neutralises the left/right/top:100% offsets (they only apply to
    positioned boxes). `.aside` is PlutoUI.combine's own margin-aside variant. */
-.sidebar-left,.sidebar-right,.sidebar-bottom,.slider_group.aside{position:static !important;left:auto !important;right:auto !important;top:auto !important;width:auto !important}
+.sidebar-left,.sidebar-right,.sidebar-bottom,.slider_group.aside,.plutoui-sidebar,.plutoui-sidebar.aside{position:static !important;left:auto !important;right:auto !important;top:auto !important;width:auto !important;max-width:100% !important;transform:none !important;box-shadow:none !important}
 /* PlutoUI.aside() (margin notes / admonitions in the gutter) does the SAME trick via
    an inline cell <style>: `aside.plutoui-aside-wrapper{position:absolute;right:-11px;
    width:0}` + `> div{width:300px}` — a zero-width anchor whose 300px child spills past
@@ -234,21 +234,147 @@ pre,table,bond,.markdown,img{max-width:100%}
 .tok-macroName{color:var(--snapshot-syntax-macro)}
 .tok-function,.tok-definition{color:var(--snapshot-syntax-function)}
 .tok-operator,.tok-arithmeticOperator,.tok-compareOperator,.tok-logicOperator,.tok-derefOperator,.tok-typeOperator{color:var(--color-base-content);opacity:.8}
-/* ── EMBEDDED ToC (docs): keep Pluto's floating aside, but make it respect the docs
-   chrome. It stays a fixed top-right panel (like Pluto) so it never disturbs the
-   notebook column's flow — but sits BELOW the docs sticky header (lower z-index +
-   a little lower) and, crucially, the collapsed `.hide` state slides flush to the
-   right viewport edge (translateX to right:0) instead of PAST it, so it can never
-   add a horizontal scrollbar. It starts collapsed (the JS adds .hide) so it reads
-   as a tidy tab the reader opens, never floating over docs text at rest. */
+/* ── SCOPED EMBEDDED ToC: strictly contained inside its own `.snap-notebook`
+   container — NEVER `position: fixed` escaping to the viewport edge. That lets
+   multiple notebooks on one page each carry their own sticky PlutoUI ToC alongside
+   a page-level host ToC with zero collision and zero overlap. */
+:scope[data-has-toc="1"]{container-type:inline-size;container-name:snap-notebook}
+.snap-toc-layout{display:flex;flex-direction:column;gap:1.25rem;min-width:0}
+.snap-toc-layout>.snap-cells{min-width:0}
 .plutoui-toc.toc-embedded.aside{
-  z-index:var(--snapshot-toc-z,30);
-  top:var(--snapshot-toc-top,4.5rem);
-  right:var(--snapshot-toc-right,0);
-  max-height:var(--snapshot-toc-max-height,calc(100vh - 6rem));
-  box-shadow:0 2px 14px color-mix(in oklab,var(--color-base-content) 10%,transparent)
+  position:static !important;
+  top:auto !important;
+  right:auto !important;
+  left:auto !important;
+  width:100% !important;
+  max-height:none;
+  z-index:1;
+  transform:none !important;
+  transition:none !important;
+  box-shadow:none !important;
+  background:color-mix(in oklab,var(--color-base-200) 65%,transparent);
+  border:1px solid var(--color-base-300);
+  border-radius:.75rem;
+  padding:.65rem .85rem;
+  overflow:visible
 }
-.plutoui-toc.toc-embedded.aside.hide{transform:translateX(calc(100% - 28px))}
+.plutoui-toc.toc-embedded.aside.smallscreen:not(.hide){box-shadow:none !important}
+.plutoui-toc.toc-embedded.aside.hide{
+  transform:none !important;
+  color:var(--pluto-output-color) !important;
+  padding:.5rem .85rem
+}
+.plutoui-toc.toc-embedded.aside header{
+  position:static;
+  background:transparent;
+  font-size:.75rem;
+  font-weight:600;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  color:color-mix(in oklab,var(--color-base-content) 60%,transparent);
+  padding:0;
+  margin:0 0 .5rem 0;
+  gap:.45rem
+}
+.plutoui-toc.toc-embedded.aside.hide header{margin:0}
+.plutoui-toc.toc-embedded.aside .toc-toggle{
+  padding:.25rem;
+  margin:0;
+  border-radius:.35rem;
+  color:inherit;
+  opacity:.72
+}
+.plutoui-toc.toc-embedded.aside .toc-toggle:hover{
+  opacity:1;
+  background:color-mix(in oklab,var(--color-base-content) 8%,transparent)
+}
+.plutoui-toc.toc-embedded.aside section{
+  display:flex;
+  flex-direction:column;
+  gap:.125rem;
+  border-left:1px solid var(--color-base-300);
+  padding:0;
+  margin:0
+}
+.plutoui-toc.toc-embedded.aside section .toc-row{
+  white-space:normal !important;
+  overflow:visible !important;
+  text-overflow:clip !important;
+  padding:0 !important;
+  margin:0 0 0 -1px !important;
+  border-radius:0 !important;
+  border-left:2px solid transparent !important;
+  background:transparent !important;
+  transition:color .14s ease,border-color .14s ease
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.H1{margin-top:.3rem !important}
+.plutoui-toc.toc-embedded.aside section .toc-row.H1:first-child{margin-top:0 !important}
+.plutoui-toc.toc-embedded.aside section a{
+  display:block;
+  padding:.26rem 0 .26rem .85rem !important;
+  font-size:.8125rem;
+  font-weight:500 !important;
+  line-height:1.4;
+  color:color-mix(in oklab,var(--color-base-content) 56%,transparent);
+  overflow-wrap:break-word;
+  text-decoration:none;
+  background:transparent !important
+}
+.plutoui-toc.toc-embedded.aside section a:hover{
+  color:var(--color-base-content) !important;
+  font-weight:500 !important;
+  background:transparent !important
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.in-view{
+  background:transparent !important;
+  border-left-color:var(--color-primary) !important
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.in-view a{
+  color:var(--color-primary) !important;
+  font-weight:500 !important
+}
+.plutoui-toc.toc-embedded.indent section .after-H2 a,
+.plutoui-toc.toc-embedded.indent section .after-H3 a{padding-left:.85rem !important}
+.plutoui-toc.toc-embedded.indent section a.H1{padding-left:.85rem !important;line-height:1.4}
+.plutoui-toc.toc-embedded.indent section a.H2{padding-left:1.3rem !important}
+.plutoui-toc.toc-embedded.indent section a.H3{padding-left:1.75rem !important}
+@container snap-notebook (min-width: 46rem){
+  .snap-toc-layout{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 12.75rem;
+    gap:1.5rem;
+    align-items:start
+  }
+  .snap-toc-layout>.snap-cells{grid-column:1;grid-row:1}
+  .snap-toc-layout>.plutoui-toc.toc-embedded.aside{
+    grid-column:2;
+    grid-row:1;
+    position:sticky !important;
+    top:var(--snapshot-toc-top,5.25rem) !important;
+    max-height:var(--snapshot-toc-max-height,calc(100vh - 6.75rem));
+    overflow-y:auto;
+    background:transparent;
+    border:none;
+    border-radius:0;
+    padding:.1rem 0 .5rem 0
+  }
+  .snap-toc-layout>.plutoui-toc.toc-embedded.aside.hide{
+    padding:.1rem 0 .25rem 0
+  }
+}
+/* Dark-mode filter for PlutoUI's black SVG toggle icon */
+:scope[data-theme="fun-dark"] .plutoui-toc .toc-toggle::before,
+:scope[data-theme="classic-dark"] .plutoui-toc .toc-toggle::before{filter:invert(1) opacity(.78)}
+.pl-plain{
+  font-family:var(--pl-mono);
+  font-size:.82rem;
+  line-height:1.45;
+  overflow-x:auto;
+  margin:0;
+  padding:.5rem .75rem;
+  border-radius:.4rem;
+  background:color-mix(in oklab,var(--color-base-200) 75%,transparent)
+}
 
 /* classic-light / classic-dark — 1:1 ports of Pluto's own palettes (Pluto
    frontend/themes/light.css and dark.css, v0.20.28) onto the standard DaisyUI
@@ -2006,14 +2132,13 @@ a:visited {
 :scope{background:transparent;max-width:none;padding:0;margin:0}
 }
 </style>
-
 <div class="snap-cells">
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b1000002-0000-4000-8000-000000000002"><div class="markdown"><h1 id="Matrix-Geometry-&amp;-Singular-Values">Matrix Geometry &amp; Singular Values</h1>
 <p>Every <span class="tex">$2 \times 2$</span> real matrix <span class="tex">$A$</span> maps the unit circle onto an ellipse. Its <strong>singular value decomposition</strong> <span class="tex">$A &#61; U \Sigma V^\top$</span> breaks that action into three simple geometric steps: rotate by <span class="tex">$V^\top$</span>, stretch along orthogonal axes by <span class="tex">$\sigma_1$</span> and <span class="tex">$\sigma_2$</span>, and rotate by <span class="tex">$U$</span>.</p>
 <p>Everything below the sliders runs <strong>in your browser as WebAssembly</strong> via <code>WasmTarget.jl</code>. Drag the sliders to shear, stretch, or rotate <span class="tex">$A$</span>, and switch the site theme in the top bar to see the SVG diagram reskin with the page.</p>
 </div></pluto-output></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">using PlutoUI</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b1000003-0000-4000-8000-000000000003"><div class="markdown"><p><strong>Rotation angle</strong> &#40;degrees&#41; &#61; <bond def="theta_deg" unique_id="mdanjzwdtdna"><input type='range' min='1' max='73' value='42'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b1000003-0000-4000-8000-000000000003"><div class="markdown"><p><strong>Rotation angle</strong> &#40;degrees&#41; &#61; <bond def="theta_deg" unique_id="jtodrbucabbt"><input type='range' min='1' max='73' value='42'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2031,7 +2156,7 @@ a:visited {
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -2039,7 +2164,7 @@ a:visited {
     					transform: translateY(-4px);
     					display: inline-block;'>25</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b1000004-0000-4000-8000-000000000004"><div class="markdown"><p><strong>Horizontal scale</strong> <span class="tex">$s_x$</span> &#61; <bond def="sx" unique_id="rvkpfnknbjsg"><input type='range' min='1' max='21' value='14'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b1000004-0000-4000-8000-000000000004"><div class="markdown"><p><strong>Horizontal scale</strong> <span class="tex">$s_x$</span> &#61; <bond def="sx" unique_id="ljslitnjeffx"><input type='range' min='1' max='21' value='14'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2057,7 +2182,7 @@ a:visited {
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -2065,7 +2190,7 @@ a:visited {
     					transform: translateY(-4px);
     					display: inline-block;'>1.5</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b1000005-0000-4000-8000-000000000005"><div class="markdown"><p><strong>Vertical scale</strong> <span class="tex">$s_y$</span> &#61; <bond def="sy" unique_id="cfdddwrifptl"><input type='range' min='1' max='21' value='7'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b1000005-0000-4000-8000-000000000005"><div class="markdown"><p><strong>Vertical scale</strong> <span class="tex">$s_y$</span> &#61; <bond def="sy" unique_id="eipnikrlbzao"><input type='range' min='1' max='21' value='7'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2083,7 +2208,7 @@ a:visited {
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -2091,7 +2216,7 @@ a:visited {
     					transform: translateY(-4px);
     					display: inline-block;'>0.8</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b1000006-0000-4000-8000-000000000006"><div class="markdown"><p><strong>Horizontal shear</strong> <span class="tex">$k$</span> &#61; <bond def="shear" unique_id="lxtxetfadeks"><input type='range' min='1' max='31' value='22'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b1000006-0000-4000-8000-000000000006"><div class="markdown"><p><strong>Horizontal shear</strong> <span class="tex">$k$</span> &#61; <bond def="shear" unique_id="ycycslthvsku"><input type='range' min='1' max='31' value='22'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2109,7 +2234,7 @@ a:visited {
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -2341,7 +2466,7 @@ end</code></pre></div>
       });
       const holder = b.firstElementChild;
       if (!inputs.length) {
-        if (holder && holder.value !== undefined) vals[b.getAttribute("def")] = holder.value;
+        if (holder && holder.value !== undefined) vals[b.getAttribute("def")] = ArrayBuffer.isView(holder.value) ? Array.from(holder.value) : holder.value;
         return;
       }
       function inputValue(inp) {
@@ -2378,9 +2503,13 @@ end</code></pre></div>
     });
     return vals;
   }
+  function activeRenderAll() {
+    return (root !== document && root.__pi_renderAll) || window.__pi_renderAll;
+  }
   async function rerender() {
     if (lifecycle.signal.aborted || !root.isConnected) return;
-    if (window.__pi_renderAll) { try { await window.__pi_renderAll(collectBonds()); } catch (e) { console.warn(e); } }
+    var fn = activeRenderAll();
+    if (fn) { try { await fn(collectBonds()); } catch (e) { console.warn(e); } }
   }
   document.addEventListener("input", function (e) {
     var bond = e.target.closest && e.target.closest("bond[def]");
@@ -2396,7 +2525,7 @@ end</code></pre></div>
   }, { capture: true, signal: lifecycle.signal });
   (function wait() {
     if (lifecycle.signal.aborted || !root.isConnected) return;
-    window.__pi_renderAll ? rerender() : (waitTimer = setTimeout(wait, 50));
+    activeRenderAll() ? rerender() : (waitTimer = setTimeout(wait, 50));
   })();
 })();
 </script>
@@ -2413,7 +2542,7 @@ end</code></pre></div>
     if (observer) observer.disconnect();
   }, { once: true, signal: lifecycle.signal });
   function render() { root.querySelectorAll(".tex").forEach(function (s) {
-    if (s.dataset.r) return;
+    if (s.dataset.r || s.querySelector('.katex')) { s.dataset.r = '1'; return; }
     var t = s.textContent.trim();
     var disp = t.indexOf("$$") === 0;
     t = t.replace(/^\$\$?/, "").replace(/\$\$?$/, "");

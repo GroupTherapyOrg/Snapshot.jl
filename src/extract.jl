@@ -1065,6 +1065,9 @@ _html_body(v) = error("text/html rendering of $(typeof(v)) unsupported")
 
 "Pluto text/plain body semantics: strings repr-quoted, everything else string()."
 _plain_body(x)::String = string(x)
+# Concrete Type values (e.g. `typeof(x)` in a reactive cell) format via Base.show(::IO, ::Type)
+# reflection machinery, which traps in WasmGC. Constant-fold the exact Julia `string(T)` string.
+@generated _plain_body(::Type{T}) where {T} = Expr(:quote, string(T))
 # escape_string traps `unreachable` in wasm (WASM_FINDINGS #4) — replace-chain
 # covers backslash+quote, the dominant cases; the oracle catches exotica.
 _plain_body(s::String)::String =

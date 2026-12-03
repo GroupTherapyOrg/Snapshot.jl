@@ -38,6 +38,9 @@ md"""
 # Simulating Titrations
 """
 
+# ╔═╡ 973d9429-d153-5d5c-a5aa-14d6197ce1f2
+TableOfContents()
+
 # ╔═╡ ce9c2c18-5b35-4b05-a3d9-6eb67c7a5529
 md"""
 In this notebook we use the interactive features of Pluto to understand one of the most common analytical techniques in chemistry: **titrations**. Everything below the sliders is computed and plotted **in your browser as WebAssembly** — no Julia server, no install.
@@ -370,9 +373,8 @@ PLUTO_PROJECT_TOML_CONTENTS = """
 PlutoUI = "7f904dfe-b85e-4ff6-b463-dae2292396a8"
 WasmMakie = "782397d3-b2e0-4093-86f4-3070b4a5c6bd"
 
-
 [compat]
-PlutoUI = "~0.7.83"
+PlutoUI = "~0.7.84"
 WasmMakie = "0.2"
 """
 
@@ -382,7 +384,7 @@ PLUTO_MANIFEST_TOML_CONTENTS = """
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "dae1977a33fb7f6d7eaebd35a35d4839eb384b01"
+project_hash = "aac0d40fa64109c267bf5a0444dcfc57e4f1a061"
 
 [[deps.AbstractPlutoDingetjes]]
 git-tree-sha1 = "e71ee7b4aa06b045259a7d6101e1cb45ad140bce"
@@ -643,6 +645,7 @@ version = "1.64.0+1"
 
 # ╔═╡ Cell order:
 # ╟─784c8ee4-df28-4bd8-bff7-f3bb2d097b12
+# ╟─973d9429-d153-5d5c-a5aa-14d6197ce1f2
 # ╟─ce9c2c18-5b35-4b05-a3d9-6eb67c7a5529
 # ╟─0f262891-af4b-4007-82f6-7aae20f91dbd
 # ╟─ee2a647a-0cba-46c6-afb0-ba16bf0f0150

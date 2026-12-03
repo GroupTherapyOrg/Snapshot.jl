@@ -22,6 +22,23 @@ input[type=range]{accent-color:var(--color-primary);width:15rem;vertical-align:m
 select,input[type=number]{accent-color:var(--color-primary)}
 bond{display:inline-block}
 a{color:var(--color-primary)}
+/* Tailwind's preflight deliberately removes native control chrome. Restore a clear,
+   theme-aware affordance for raw HTML controls whose authors did not claim styling
+   ownership with a class, inline style, or data-snapshot-unstyled. Pluto commonly
+   places HTML-literal controls below transparent <div> / <bond> wrappers, so this is
+   intentionally descendant-scoped rather than direct-child-scoped. The final :not()
+   prevents the fallback from crossing into an authored component wrapper. */
+:where(pluto-output[data-mime="text/html"]) :where(button,input:not([type]),input[type="button"],input[type="submit"],input[type="reset"],input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  box-sizing:border-box;font:inherit;color:var(--color-base-content);background:var(--color-base-100);border:1px solid var(--color-base-300);border-radius:var(--radius-field,.5rem)
+}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  display:inline-flex;align-items:center;justify-content:center;min-height:2.5rem;padding:.55rem .9rem;font-weight:600;line-height:1.2;cursor:pointer;background:var(--color-primary);color:var(--color-primary-content);border-color:var(--color-primary)
+}
+:where(pluto-output[data-mime="text/html"]) :where(input:not([type]),input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){min-height:2.5rem;padding:.45rem .65rem}
+:where(pluto-output[data-mime="text/html"]) :where(input[type="checkbox"],input[type="radio"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){accent-color:var(--color-primary)}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):hover:not(:disabled){background:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content));border-color:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content))}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):disabled{opacity:.5;cursor:not-allowed}
 /* floating DaisyUI theme picker (test control): swaps <html data-theme>; because the
    ported Pluto output CSS reads DaisyUI --color-* tokens, ONE swap restyles every cell */
 .snap-theme-picker{position:fixed;top:.75rem;left:.75rem;z-index:50;display:flex;align-items:center;gap:.4rem;background:var(--color-base-200);color:var(--color-base-content);border:1px solid var(--color-base-300);border-radius:.6rem;padding:.35rem .55rem;box-shadow:0 1px 4px rgba(0,0,0,.14);font-size:.8rem;line-height:1}
@@ -48,7 +65,7 @@ pre,table,bond,.markdown,img{max-width:100%}
    272px page overflow + sliders in the gutter). Flow them inline instead — `position:
    static` also neutralises the left/right/top:100% offsets (they only apply to
    positioned boxes). `.aside` is PlutoUI.combine's own margin-aside variant. */
-.sidebar-left,.sidebar-right,.sidebar-bottom,.slider_group.aside{position:static !important;left:auto !important;right:auto !important;top:auto !important;width:auto !important}
+.sidebar-left,.sidebar-right,.sidebar-bottom,.slider_group.aside,.plutoui-sidebar,.plutoui-sidebar.aside{position:static !important;left:auto !important;right:auto !important;top:auto !important;width:auto !important;max-width:100% !important;transform:none !important;box-shadow:none !important}
 /* PlutoUI.aside() (margin notes / admonitions in the gutter) does the SAME trick via
    an inline cell <style>: `aside.plutoui-aside-wrapper{position:absolute;right:-11px;
    width:0}` + `> div{width:300px}` — a zero-width anchor whose 300px child spills past
@@ -69,21 +86,147 @@ pre,table,bond,.markdown,img{max-width:100%}
 .tok-macroName{color:var(--snapshot-syntax-macro)}
 .tok-function,.tok-definition{color:var(--snapshot-syntax-function)}
 .tok-operator,.tok-arithmeticOperator,.tok-compareOperator,.tok-logicOperator,.tok-derefOperator,.tok-typeOperator{color:var(--color-base-content);opacity:.8}
-/* ── EMBEDDED ToC (docs): keep Pluto's floating aside, but make it respect the docs
-   chrome. It stays a fixed top-right panel (like Pluto) so it never disturbs the
-   notebook column's flow — but sits BELOW the docs sticky header (lower z-index +
-   a little lower) and, crucially, the collapsed `.hide` state slides flush to the
-   right viewport edge (translateX to right:0) instead of PAST it, so it can never
-   add a horizontal scrollbar. It starts collapsed (the JS adds .hide) so it reads
-   as a tidy tab the reader opens, never floating over docs text at rest. */
+/* ── SCOPED EMBEDDED ToC: strictly contained inside its own `.snap-notebook`
+   container — NEVER `position: fixed` escaping to the viewport edge. That lets
+   multiple notebooks on one page each carry their own sticky PlutoUI ToC alongside
+   a page-level host ToC with zero collision and zero overlap. */
+:scope[data-has-toc="1"]{container-type:inline-size;container-name:snap-notebook}
+.snap-toc-layout{display:flex;flex-direction:column;gap:1.25rem;min-width:0}
+.snap-toc-layout>.snap-cells{min-width:0}
 .plutoui-toc.toc-embedded.aside{
-  z-index:var(--snapshot-toc-z,30);
-  top:var(--snapshot-toc-top,4.5rem);
-  right:var(--snapshot-toc-right,0);
-  max-height:var(--snapshot-toc-max-height,calc(100vh - 6rem));
-  box-shadow:0 2px 14px color-mix(in oklab,var(--color-base-content) 10%,transparent)
+  position:static !important;
+  top:auto !important;
+  right:auto !important;
+  left:auto !important;
+  width:100% !important;
+  max-height:none;
+  z-index:1;
+  transform:none !important;
+  transition:none !important;
+  box-shadow:none !important;
+  background:color-mix(in oklab,var(--color-base-200) 65%,transparent);
+  border:1px solid var(--color-base-300);
+  border-radius:.75rem;
+  padding:.65rem .85rem;
+  overflow:visible
 }
-.plutoui-toc.toc-embedded.aside.hide{transform:translateX(calc(100% - 28px))}
+.plutoui-toc.toc-embedded.aside.smallscreen:not(.hide){box-shadow:none !important}
+.plutoui-toc.toc-embedded.aside.hide{
+  transform:none !important;
+  color:var(--pluto-output-color) !important;
+  padding:.5rem .85rem
+}
+.plutoui-toc.toc-embedded.aside header{
+  position:static;
+  background:transparent;
+  font-size:.75rem;
+  font-weight:600;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  color:color-mix(in oklab,var(--color-base-content) 60%,transparent);
+  padding:0;
+  margin:0 0 .5rem 0;
+  gap:.45rem
+}
+.plutoui-toc.toc-embedded.aside.hide header{margin:0}
+.plutoui-toc.toc-embedded.aside .toc-toggle{
+  padding:.25rem;
+  margin:0;
+  border-radius:.35rem;
+  color:inherit;
+  opacity:.72
+}
+.plutoui-toc.toc-embedded.aside .toc-toggle:hover{
+  opacity:1;
+  background:color-mix(in oklab,var(--color-base-content) 8%,transparent)
+}
+.plutoui-toc.toc-embedded.aside section{
+  display:flex;
+  flex-direction:column;
+  gap:.125rem;
+  border-left:1px solid var(--color-base-300);
+  padding:0;
+  margin:0
+}
+.plutoui-toc.toc-embedded.aside section .toc-row{
+  white-space:normal !important;
+  overflow:visible !important;
+  text-overflow:clip !important;
+  padding:0 !important;
+  margin:0 0 0 -1px !important;
+  border-radius:0 !important;
+  border-left:2px solid transparent !important;
+  background:transparent !important;
+  transition:color .14s ease,border-color .14s ease
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.H1{margin-top:.3rem !important}
+.plutoui-toc.toc-embedded.aside section .toc-row.H1:first-child{margin-top:0 !important}
+.plutoui-toc.toc-embedded.aside section a{
+  display:block;
+  padding:.26rem 0 .26rem .85rem !important;
+  font-size:.8125rem;
+  font-weight:500 !important;
+  line-height:1.4;
+  color:color-mix(in oklab,var(--color-base-content) 56%,transparent);
+  overflow-wrap:break-word;
+  text-decoration:none;
+  background:transparent !important
+}
+.plutoui-toc.toc-embedded.aside section a:hover{
+  color:var(--color-base-content) !important;
+  font-weight:500 !important;
+  background:transparent !important
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.in-view{
+  background:transparent !important;
+  border-left-color:var(--color-primary) !important
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.in-view a{
+  color:var(--color-primary) !important;
+  font-weight:500 !important
+}
+.plutoui-toc.toc-embedded.indent section .after-H2 a,
+.plutoui-toc.toc-embedded.indent section .after-H3 a{padding-left:.85rem !important}
+.plutoui-toc.toc-embedded.indent section a.H1{padding-left:.85rem !important;line-height:1.4}
+.plutoui-toc.toc-embedded.indent section a.H2{padding-left:1.3rem !important}
+.plutoui-toc.toc-embedded.indent section a.H3{padding-left:1.75rem !important}
+@container snap-notebook (min-width: 46rem){
+  .snap-toc-layout{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 12.75rem;
+    gap:1.5rem;
+    align-items:start
+  }
+  .snap-toc-layout>.snap-cells{grid-column:1;grid-row:1}
+  .snap-toc-layout>.plutoui-toc.toc-embedded.aside{
+    grid-column:2;
+    grid-row:1;
+    position:sticky !important;
+    top:var(--snapshot-toc-top,5.25rem) !important;
+    max-height:var(--snapshot-toc-max-height,calc(100vh - 6.75rem));
+    overflow-y:auto;
+    background:transparent;
+    border:none;
+    border-radius:0;
+    padding:.1rem 0 .5rem 0
+  }
+  .snap-toc-layout>.plutoui-toc.toc-embedded.aside.hide{
+    padding:.1rem 0 .25rem 0
+  }
+}
+/* Dark-mode filter for PlutoUI's black SVG toggle icon */
+:scope[data-theme="fun-dark"] .plutoui-toc .toc-toggle::before,
+:scope[data-theme="classic-dark"] .plutoui-toc .toc-toggle::before{filter:invert(1) opacity(.78)}
+.pl-plain{
+  font-family:var(--pl-mono);
+  font-size:.82rem;
+  line-height:1.45;
+  overflow-x:auto;
+  margin:0;
+  padding:.5rem .75rem;
+  border-radius:.4rem;
+  background:color-mix(in oklab,var(--color-base-200) 75%,transparent)
+}
 
 /* classic-light / classic-dark — 1:1 ports of Pluto's own palettes (Pluto
    frontend/themes/light.css and dark.css, v0.20.28) onto the standard DaisyUI
@@ -1841,17 +1984,327 @@ a:visited {
 </head>
 <body>
 
+<nav class="plutoui-toc aside indent" aria-label="Table of contents">  <header>
+    <span class="toc-toggle open-toc" role="button" tabindex="0" aria-label="Collapse notebook contents"></span>
+    <span class="toc-toggle closed-toc" role="button" tabindex="0" aria-label="Expand notebook contents"></span>
+    <span class="toc-title">Table of Contents</span>
+  </header>
+  <section></section>
+</nav>
+<script data-therapy-rerun>
+(function () {
+  function init() {
+    var navs = document.querySelectorAll(".plutoui-toc");
+    if (!navs.length) return;
+    navs.forEach(function (nav) {
+      if (nav.__pl_toc_init) return; nav.__pl_toc_init = true;
+      var section = nav.querySelector("section");
+      var embedded = nav.hasAttribute("data-embedded");
+      var lifecycle = new AbortController();
+      var mutationObserver = null;
+      var timers = [];
+      var rafId = null;
+      function later(fn, ms) {
+        var id = setTimeout(function () {
+          timers = timers.filter(function (x) { return x !== id; });
+          if (!lifecycle.signal.aborted) fn();
+        }, ms);
+        timers.push(id); return id;
+      }
+      // the notebook root this ToC belongs to (its nearest .snap-notebook, else <main>,
+      // else the document) — keeps the heading scan & scroll-spy strictly scoped.
+      var root = (nav.closest && nav.closest(".snap-notebook")) || document.querySelector("main") || document;
+      var DEPTH = 3; // PlutoUI default
+      var headById = {};
+      var currentHeads = [];
+      var headToRow = new Map();
+      var activeRow = null;
+      var clickLockHead = null;
+      var clickIdleTimer = null;
+      var clickMaxTimer = null;
+
+      function notebookScopeIndex() {
+        if (!embedded || root === document) return 0;
+        var all = document.querySelectorAll(".snap-notebook");
+        if (all.length <= 1) return 0;
+        var idx = Array.prototype.indexOf.call(all, root);
+        return idx >= 0 ? idx + 1 : 0;
+      }
+
+      function headerSelector() {
+        var sel = [];
+        for (var i = 1; i <= DEPTH; i++) { sel.push("pluto-output h" + i); }
+        return sel.join(",");
+      }
+      function getHeaders() {
+        return Array.prototype.filter.call(root.querySelectorAll(headerSelector()),
+          function (el) { return !el.classList.contains("no-toc"); });
+      }
+
+      var pendingHash = location.hash ? location.hash.slice(1) : "";
+      var hashRestoreToken = 0;
+      var hashRestoreCancelled = false;
+      function decodedHash(raw) {
+        try { return decodeURIComponent(raw); } catch (_) { return raw; }
+      }
+      function stickyOffset() {
+        var hdr = document.querySelector(".sn-topbar, header[class*='sticky']");
+        if (hdr) {
+          var rect = hdr.getBoundingClientRect();
+          if (rect.height > 0 && rect.height < 160) return rect.height + 24;
+        }
+        return 88;
+      }
+      function scrollHeading(h, behavior) {
+        // Collections put the notebook inside `.sn-main`, its own scroll pane.
+        // `scrollIntoView()` also scrolls overflow:hidden ancestors such as
+        // `.sn-body`, which nudges the entire notebook/sidebar shell. Move only
+        // the real notebook scroller and restore the shell to its fixed origin.
+        var scroller = h.closest && h.closest(".sn-main");
+        if (scroller) {
+          var shell = scroller.closest && scroller.closest(".sn-body");
+          if (shell) shell.scrollTop = 0;
+          var hr = h.getBoundingClientRect();
+          var sr = scroller.getBoundingClientRect();
+          var inset = 24;
+          var top = scroller.scrollTop + hr.top - sr.top - inset;
+          scroller.scrollTo({ top: Math.max(0, top), behavior: behavior });
+        } else {
+          var offset = stickyOffset();
+          var targetTop = window.scrollY + h.getBoundingClientRect().top - offset;
+          window.scrollTo({ top: Math.max(0, targetTop), behavior: behavior });
+        }
+      }
+      function restoreCollectionHash(heads) {
+        if (!pendingHash) return;
+        var hashId = decodedHash(pendingHash);
+        var target = heads.find(function (h) { return h.id === hashId; });
+        if (!target || !(target.closest && target.closest(".sn-main"))) return;
+        pendingHash = "";
+        var token = ++hashRestoreToken;
+        var apply = function () {
+          if (token !== hashRestoreToken || hashRestoreCancelled) return;
+          scrollHeading(target, "auto");
+        };
+        var afterLoad = function () {
+          [0, 150, 900].forEach(function (ms) {
+            later(function () { requestAnimationFrame(apply); }, ms);
+          });
+        };
+        if (document.readyState === "complete") afterLoad();
+        else window.addEventListener("load", afterLoad, { once: true, signal: lifecycle.signal });
+      }
+
+      function setActiveRow(row) {
+        if (row === activeRow) return;
+        if (activeRow) activeRow.classList.remove("in-view");
+        activeRow = row;
+        if (activeRow) {
+          activeRow.classList.add("in-view");
+          // Gently keep the active ToC row visible inside a scrollable ToC nav
+          if (!nav.classList.contains("hide") && nav.scrollHeight > nav.clientHeight + 4) {
+            var nr = nav.getBoundingClientRect();
+            var rr = activeRow.getBoundingClientRect();
+            if (rr.top < nr.top + 36 || rr.bottom > nr.bottom - 16) {
+              var nextTop = nav.scrollTop + (rr.top - nr.top) - (nav.clientHeight * 0.35);
+              nav.scrollTo({ top: Math.max(0, nextTop), behavior: "auto" });
+            }
+          }
+        }
+      }
+
+      function releaseClickLock() {
+        clickLockHead = null;
+        if (clickIdleTimer !== null) { clearTimeout(clickIdleTimer); clickIdleTimer = null; }
+        if (clickMaxTimer !== null) { clearTimeout(clickMaxTimer); clickMaxTimer = null; }
+      }
+      function armIdleRelease() {
+        if (clickIdleTimer !== null) clearTimeout(clickIdleTimer);
+        clickIdleTimer = later(function () { releaseClickLock(); scheduleSpy(); }, 220);
+      }
+
+      function updateActive() {
+        rafId = null;
+        if (!currentHeads.length) { setActiveRow(null); return; }
+        if (clickLockHead && headToRow.has(clickLockHead)) {
+          setActiveRow(headToRow.get(clickLockHead));
+          return;
+        }
+        var scroller = root.closest && root.closest(".sn-main");
+        var offset = scroller ? scroller.getBoundingClientRect().top + 48 : stickyOffset() + 16;
+        // When multiple notebooks live on one page, only highlight headings while
+        // THIS notebook intersects the active reading band.
+        if (embedded && root !== document && root.getBoundingClientRect) {
+          var rr = root.getBoundingClientRect();
+          if (rr.bottom < offset - 20 || rr.top > window.innerHeight * 0.85) {
+            setActiveRow(null);
+            return;
+          }
+        }
+        var chosen = null;
+        for (var i = 0; i < currentHeads.length; i++) {
+          var h = currentHeads[i];
+          if (!h.isConnected) continue;
+          var top = h.getBoundingClientRect().top;
+          if (top <= offset) chosen = h;
+          else break;
+        }
+        if (!chosen) chosen = currentHeads[0];
+        setActiveRow(headToRow.get(chosen) || null);
+      }
+
+      function scheduleSpy() {
+        if (lifecycle.signal.aborted) return;
+        if (clickLockHead) { armIdleRelease(); return; }
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(updateActive);
+      }
+
+      function cleanup() {
+        lifecycle.abort();
+        timers.forEach(clearTimeout); timers = [];
+        if (rafId !== null) { window.cancelAnimationFrame(rafId); rafId = null; }
+        mutationObserver && mutationObserver.disconnect();
+      }
+      window.addEventListener("therapy:router:before-swap", cleanup,
+        { once: true, signal: lifecycle.signal });
+
+      var lastSig = null;
+      function render() {
+        var heads = getHeaders();
+        var sig = heads.map(function (h) { return h.tagName + ":" + h.innerText; }).join("|");
+        if (sig === lastSig) return;
+        lastSig = sig;
+        currentHeads = heads;
+        headById = {};
+        headToRow.clear();
+        activeRow = null;
+        var scopeIdx = notebookScopeIndex();
+        var prefix = scopeIdx > 0 ? ("nb" + scopeIdx + "-") : "";
+        var frag = document.createDocumentFragment();
+        var last = "H1";
+        heads.forEach(function (h, i) {
+          var rawId = h.id || ("toc-h-" + i);
+          if (prefix && rawId.indexOf(prefix) !== 0) {
+            var existing = document.getElementById(rawId);
+            if (existing && existing !== h && !root.contains(existing)) {
+              rawId = prefix + rawId;
+            } else if (!h.id) {
+              rawId = prefix + rawId;
+            }
+          }
+          if (!h.id || h.id !== rawId) h.id = rawId;
+          var lvl = h.tagName; // H1..H6
+          var a = document.createElement("a");
+          a.className = lvl; a.href = "#" + h.id;
+          a.textContent = h.innerText;
+          a.addEventListener("click", function (e) {
+            e.preventDefault();
+            try { history.replaceState(null, "", a.getAttribute("href")); } catch (_) {}
+            releaseClickLock();
+            clickLockHead = h;
+            setActiveRow(headToRow.get(h) || null);
+            armIdleRelease();
+            clickMaxTimer = later(function () { releaseClickLock(); scheduleSpy(); }, 1800);
+            var reduced = window.matchMedia &&
+              window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            scrollHeading(h, reduced ? "auto" : "smooth");
+          });
+          var row = document.createElement("div");
+          row.className = "toc-row " + lvl + " after-" + last;
+          row.appendChild(a);
+          frag.appendChild(row);
+          headById[h.id] = row;
+          headToRow.set(h, row);
+          last = lvl;
+        });
+        section.replaceChildren(frag);
+        restoreCollectionHash(heads);
+        scheduleSpy();
+      }
+
+      function toggleNav(e) {
+        e.stopImmediatePropagation();
+        nav.__pl_user_toggled = true;
+        nav.classList.toggle("hide");
+      }
+      nav.addEventListener("click", function (e) {
+        var t = e.target.closest && e.target.closest(".toc-toggle");
+        if (t) toggleNav(e);
+      }, { signal: lifecycle.signal });
+      nav.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        var t = e.target.closest && e.target.closest(".toc-toggle");
+        if (t) { e.preventDefault(); toggleNav(e); }
+      }, { signal: lifecycle.signal });
+
+      // Responsive layout: when embedded in a wide container (>= 800px / 50rem),
+      // the ToC lives in its own scoped sticky right column and starts EXPANDED.
+      // On narrow containers (< 800px), it flows as a tidy collapsible top bar
+      // and starts collapsed so it never crowds small screens.
+      function matchListener() {
+        var w = (embedded && root.getBoundingClientRect ? root.getBoundingClientRect().width
+                 : (document.documentElement.scrollWidth || window.innerWidth));
+        var threshold = embedded ? 736 : 1000;
+        var small = w < threshold;
+        nav.classList.toggle("smallscreen", small);
+        if (!nav.__pl_user_toggled) nav.classList.toggle("hide", small);
+      }
+      window.addEventListener("resize", function () { matchListener(); scheduleSpy(); }, { passive: true, signal: lifecycle.signal });
+      var scrollTarget = (root.closest && root.closest(".sn-main")) || window;
+      scrollTarget.addEventListener("scroll", scheduleSpy, { passive: true, signal: lifecycle.signal });
+      window.addEventListener("scrollend", function () {
+        if (clickLockHead) { releaseClickLock(); scheduleSpy(); }
+      }, { passive: true, signal: lifecycle.signal });
+      ["wheel", "touchstart"].forEach(function (ev) {
+        window.addEventListener(ev, function () {
+          hashRestoreCancelled = true; ++hashRestoreToken;
+          if (clickLockHead) { releaseClickLock(); scheduleSpy(); }
+        }, { passive: true, signal: lifecycle.signal });
+      });
+      window.addEventListener("keydown", function (e) {
+        if (["ArrowDown","ArrowUp","PageDown","PageUp","Home","End"," "].indexOf(e.key) >= 0) {
+          hashRestoreCancelled = true; ++hashRestoreToken;
+          if (clickLockHead) { releaseClickLock(); scheduleSpy(); }
+        }
+      }, { signal: lifecycle.signal });
+      window.addEventListener("hashchange", function () {
+        pendingHash = location.hash ? location.hash.slice(1) : "";
+        hashRestoreCancelled = false;
+        restoreCollectionHash(getHeaders());
+        scheduleSpy();
+      }, { signal: lifecycle.signal });
+
+      render();
+      [100, 1000, 3000].forEach(function (ms) { later(render, ms); });
+      var cellsArea = (root.querySelector && root.querySelector(".snap-cells")) ||
+                      (root.querySelector && root.querySelector("main")) ||
+                      (root === document ? null : root);
+      if ("MutationObserver" in window && cellsArea && !cellsArea.contains(nav)) {
+        var deb = null;
+        mutationObserver = new MutationObserver(function () {
+          clearTimeout(deb); deb = later(render, 200);
+        });
+        mutationObserver.observe(cellsArea, { childList: true, subtree: true });
+      }
+      matchListener();
+    });
+  }
+  document.readyState === "loading"
+    ? document.addEventListener("DOMContentLoaded", init) : init();
+})();
+</script>
 <main>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-784c8ee4-df28-4bd8-bff7-f3bb2d097b12"><div class="markdown"><h1 id="Simulating-Titrations">Simulating Titrations</h1>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-784c8ee4-df28-4bd8-bff7-f3bb2d097b12"><div class="markdown"><h1 id="Simulating-Titrations">Simulating Titrations</h1>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ce9c2c18-5b35-4b05-a3d9-6eb67c7a5529"><div class="markdown"><p>In this notebook we use the interactive features of Pluto to understand one of the most common analytical techniques in chemistry: <strong>titrations</strong>. Everything below the sliders is computed and plotted <strong>in your browser as WebAssembly</strong> — no Julia server, no install.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-ce9c2c18-5b35-4b05-a3d9-6eb67c7a5529"><div class="markdown"><p>In this notebook we use the interactive features of Pluto to understand one of the most common analytical techniques in chemistry: <strong>titrations</strong>. Everything below the sliders is computed and plotted <strong>in your browser as WebAssembly</strong> — no Julia server, no install.</p>
 <div class="admonition question"><p class="admonition-title">Is this for me?</p><p>This notebook is intended for highschool students, university students studying chemistry or another natural science, or anyone curious. Basic chemistry knowledge is recommended &#40;acids and bases, the pH scale&#41;, but short reminders are included. Feel free to give the notebook a try nonetheless.</p>
 </div>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-0f262891-af4b-4007-82f6-7aae20f91dbd"><div class="markdown"><h2 id="The-Basics">The Basics</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-0f262891-af4b-4007-82f6-7aae20f91dbd"><div class="markdown"><h2 id="The-Basics">The Basics</h2>
 <p>📚 <em>The explanations are based on <a href="https://en.wikipedia.org/wiki/Titration">Titration &#40;Wikipedia&#41;</a>, <a href="https://en.wikipedia.org/wiki/Acid&#37;E2&#37;80&#37;93base_titration">Acid-base titration &#40;Wikipedia&#41;</a> and <a href="https://doi.org/10.1007/978-3-662-45067-3">Binnewies et al., 2016</a>.</em></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ee2a647a-0cba-46c6-afb0-ba16bf0f0150"><div class="markdown"><p>Titrations are used to analyse samples and determine unknown concentrations. One of the most common types is the acid-base titration. To find the concentration of an analyte, e.g. an acid like hydrochloric acid &#40;HCl&#41;, you use a titrant solution, e.g. a base like sodium hydroxide &#40;NaOH&#41;, with a known concentration. The base and acid react in a neutralisation reaction to form water.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-ee2a647a-0cba-46c6-afb0-ba16bf0f0150"><div class="markdown"><p>Titrations are used to analyse samples and determine unknown concentrations. One of the most common types is the acid-base titration. To find the concentration of an analyte, e.g. an acid like hydrochloric acid &#40;HCl&#41;, you use a titrant solution, e.g. a base like sodium hydroxide &#40;NaOH&#41;, with a known concentration. The base and acid react in a neutralisation reaction to form water.</p>
 <p class="tex">$$\mathrm&#123;H_&#123;3&#125;O^&#123;&#43;&#125;&#125; &#43; \mathrm&#123;OH^&#123;-&#125;&#125; \rightarrow \mathrm&#123;H_&#123;2&#125;O&#125;$$</p>
 <p>By measuring how much base is needed to convert the acid completely, the concentration of the acid is determined.</p>
 <div class="admonition question"><p class="admonition-title">Is that always the case?</p><p>This brief explanation is only valid for very strong acids and bases, which dissociate completely, while weaker acids and bases do not. Only for very strong acids is the concentration of hydronium ions &#40;<span class="tex">$\mathrm&#123;H_&#123;3&#125;O^&#123;&#43;&#125;&#125;$</span>&#41; equal to the concentration of acid &#40;<span class="tex">$\mathrm&#123;HA&#125;$</span> in general form&#41;.</p>
@@ -1859,25 +2312,25 @@ a:visited {
 <p>For weaker acids the chemistry is a bit more complex, which is exactly what the interactive curve below lets you explore.</p>
 </div>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-657f405a-a7f8-4915-ba60-46464a01873f"><div class="markdown"><h3 id="Titration-Curves">Titration Curves</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-657f405a-a7f8-4915-ba60-46464a01873f"><div class="markdown"><h3 id="Titration-Curves">Titration Curves</h3>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ad925028-59c3-433d-a54a-3f644d11b639"><div class="markdown"><p>To see whether the acid is completely converted, the pH value at each point of added base can be measured with a pH electrode. This allows the plotting of a <strong>titration curve</strong>. The inflection point of this curve is the <strong>equivalence point</strong>, where the acid has reacted completely with the added base.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-ad925028-59c3-433d-a54a-3f644d11b639"><div class="markdown"><p>To see whether the acid is completely converted, the pH value at each point of added base can be measured with a pH electrode. This allows the plotting of a <strong>titration curve</strong>. The inflection point of this curve is the <strong>equivalence point</strong>, where the acid has reacted completely with the added base.</p>
 <p>For a <strong>strong</strong> acid &#40;HCl&#41; titrated with a strong base &#40;NaOH&#41;, the neutralisation gives a neutral salt solution and the equivalence point sits at pH 7. For a <strong>weak</strong> acid &#40;e.g. acetic acid, <span class="tex">$\mathrm&#123;CH_3COOH&#125;$</span>&#41; the curve is different: it starts at a higher pH, has a flat <strong>buffer region</strong> where <span class="tex">$\mathrm&#123;pH&#125; &#61; \mathrm&#123;p&#125;K_\mathrm&#123;a&#125;$</span> at the half-equivalence point, and the equivalence point lies above pH 7.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9264917e-724d-4220-bbee-ec026285e475"><div class="markdown"><p>Weaker acids do not dissociate completely; instead an equilibrium</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9264917e-724d-4220-bbee-ec026285e475"><div class="markdown"><p>Weaker acids do not dissociate completely; instead an equilibrium</p>
 <p class="tex">$$\mathrm&#123;HA&#125; &#43; \mathrm&#123;H_2O&#125; \longleftrightarrow \mathrm&#123;A^-&#125; &#43; \mathrm&#123;H_3O^&#43;&#125;$$</p>
 <p>is formed, described by the acid constant <span class="tex">$K_&#123;\mathrm&#123;a&#125;&#125;$</span>, usually reported as</p>
 <p class="tex">$$\mathrm&#123;p&#125;K\mathrm&#123;_a&#125; &#61; -\log&#123;K_&#123;\mathrm&#123;a&#125;&#125;&#125;.$$</p>
 <p>The lower the <span class="tex">$\mathrm&#123;p&#125;K\mathrm&#123;_a&#125;$</span>, the stronger the acid: very strong acids <span class="tex">$\mathrm&#123;p&#125;K\mathrm&#123;_a&#125; &lt; 0$</span>, strong acids <span class="tex">$0 &lt; \mathrm&#123;p&#125;K\mathrm&#123;_a&#125; &lt; 3$</span>, medium-strong acids <span class="tex">$3 &lt; \mathrm&#123;p&#125;K\mathrm&#123;_a&#125; &lt; 7$</span>.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-4882a030-f1d6-4b8b-a86f-a20e64fe4a6c"><div class="markdown"><p>Here are some monoprotonic acids and their <span class="tex">$\mathrm&#123;p&#125;K\mathrm&#123;_a&#125;$</span> values. Use them as a guide when setting the <span class="tex">$\mathrm&#123;p&#125;K_\mathrm&#123;a&#125;$</span> slider below.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-4882a030-f1d6-4b8b-a86f-a20e64fe4a6c"><div class="markdown"><p>Here are some monoprotonic acids and their <span class="tex">$\mathrm&#123;p&#125;K\mathrm&#123;_a&#125;$</span> values. Use them as a guide when setting the <span class="tex">$\mathrm&#123;p&#125;K_\mathrm&#123;a&#125;$</span> slider below.</p>
 <table><tr><th align="right">Acid</th><th align="center">pKa</th></tr><tr><td align="right"><span class="tex">$\mathrm&#123;HCl&#125;$</span></td><td align="center"><span class="tex">$-6$</span></td></tr><tr><td align="right"><span class="tex">$\mathrm&#123;HSO_4^-&#125;$</span></td><td align="center"><span class="tex">$1.92$</span></td></tr><tr><td align="right"><span class="tex">$\mathrm&#123;HNO_&#123;2&#125;&#125;$</span></td><td align="center"><span class="tex">$3.15$</span></td></tr><tr><td align="right"><span class="tex">$\mathrm&#123;HF&#125;$</span></td><td align="center"><span class="tex">$3.17$</span></td></tr><tr><td align="right"><span class="tex">$\mathrm&#123;HCOOH&#125;$</span></td><td align="center"><span class="tex">$3.75$</span></td></tr><tr><td align="right"><span class="tex">$\mathrm&#123;CH_&#123;3&#125;COOH&#125;$</span></td><td align="center"><span class="tex">$4.76$</span></td></tr></table>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-cd5bcc78-ad78-40c8-9356-140a04ea1a69"><div class="markdown"><h2 id="Interactive-Titration-Curve">Interactive Titration Curve</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-cd5bcc78-ad78-40c8-9356-140a04ea1a69"><div class="markdown"><h2 id="Interactive-Titration-Curve">Interactive Titration Curve</h2>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-1a229a8e-2378-4aff-871f-69446b9a4dd2"><div class="markdown"><p>Drag the sliders to set up your titration. Each slider is independent — change the acid strength &#40;<span class="tex">$\mathrm&#123;p&#125;K_\mathrm&#123;a&#125;$</span>&#41;, the concentration and volume of the acid you are analysing, and the concentration of the titrant &#40;NaOH&#41;. The curve, the current titration point and the equivalence point update live.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-1a229a8e-2378-4aff-871f-69446b9a4dd2"><div class="markdown"><p>Drag the sliders to set up your titration. Each slider is independent — change the acid strength &#40;<span class="tex">$\mathrm&#123;p&#125;K_\mathrm&#123;a&#125;$</span>&#41;, the concentration and volume of the acid you are analysing, and the concentration of the titrant &#40;NaOH&#41;. The curve, the current titration point and the equivalence point update live.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ce44554e-847f-4129-8841-1a729dfa7a2e"><div class="markdown"><p>acid strength pKₐ &#61; <bond def="pKa" unique_id="knbdicugtnll"><input type='range' min='1' max='49' value='44'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-ce44554e-847f-4129-8841-1a729dfa7a2e"><div class="markdown"><p>acid strength pKₐ &#61; <bond def="pKa" unique_id="qnfcdpifndhs"><input type='range' min='1' max='49' value='44'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -1895,7 +2348,7 @@ a:visited {
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -1903,7 +2356,7 @@ a:visited {
     					transform: translateY(-4px);
     					display: inline-block;'>4.75</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-41536d79-8949-42ea-971c-8069918c455d"><div class="markdown"><p>acid concentration c₀&#40;HA&#41; / &#40;mol/L&#41; &#61; <bond def="c0_Acid" unique_id="uxukqpiohhnw"><input type='range' min='1' max='25' value='5'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-41536d79-8949-42ea-971c-8069918c455d"><div class="markdown"><p>acid concentration c₀&#40;HA&#41; / &#40;mol/L&#41; &#61; <bond def="c0_Acid" unique_id="gjpbplsciqpd"><input type='range' min='1' max='25' value='5'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -1921,7 +2374,7 @@ a:visited {
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -1929,7 +2382,7 @@ a:visited {
     					transform: translateY(-4px);
     					display: inline-block;'>0.1</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-95b20797-e804-4c15-b0d0-7aeb36540234"><div class="markdown"><p>acid volume V₀&#40;HA&#41; / mL &#61; <bond def="v0_Acid" unique_id="fidrohjqnclk"><input type='range' min='1' max='46' value='21'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-95b20797-e804-4c15-b0d0-7aeb36540234"><div class="markdown"><p>acid volume V₀&#40;HA&#41; / mL &#61; <bond def="v0_Acid" unique_id="rsshleimuwaw"><input type='range' min='1' max='46' value='21'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -1947,7 +2400,7 @@ a:visited {
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -1955,7 +2408,7 @@ a:visited {
     					transform: translateY(-4px);
     					display: inline-block;'>25.0</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-2e016b07-2ac0-4fd0-9c0a-3062616666f3"><div class="markdown"><p>titrant concentration c₀&#40;NaOH&#41; / &#40;mol/L&#41; &#61; <bond def="c0_Base" unique_id="ldzqflkgpwzh"><input type='range' min='1' max='25' value='5'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-2e016b07-2ac0-4fd0-9c0a-3062616666f3"><div class="markdown"><p>titrant concentration c₀&#40;NaOH&#41; / &#40;mol/L&#41; &#61; <bond def="c0_Base" unique_id="rxgejjyzdbmd"><input type='range' min='1' max='25' value='5'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -1973,7 +2426,7 @@ a:visited {
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -1981,7 +2434,7 @@ a:visited {
     					transform: translateY(-4px);
     					display: inline-block;'>0.1</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-831198d1-d22c-42b5-a198-3bd34139eb0e"><div class="markdown"><p>added volume of titrant V&#40;NaOH&#41; / mL &#61; <bond def="pointX" unique_id="ryufgrhhopbt"><input type='range' min='1' max='321' value='101'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-831198d1-d22c-42b5-a198-3bd34139eb0e"><div class="markdown"><p>added volume of titrant V&#40;NaOH&#41; / mL &#61; <bond def="pointX" unique_id="jqgdgxpgddzw"><input type='range' min='1' max='321' value='101'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -1999,7 +2452,7 @@ a:visited {
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -2007,10 +2460,10 @@ a:visited {
     					transform: translateY(-4px);
     					display: inline-block;'>25.0</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d67aad9b-1b53-48e1-bb39-82a2ac52b17c"><div class="markdown"><h3 id="The-chemistry,-as-compilable-numeric-code">The chemistry, as compilable numeric code</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-d67aad9b-1b53-48e1-bb39-82a2ac52b17c"><div class="markdown"><h3 id="The-chemistry,-as-compilable-numeric-code">The chemistry, as compilable numeric code</h3>
 <p><code>calc_pH</code> returns the pH of the solution after <code>v_Base_added</code> mL of titrant have been added. It handles three regimes with hand-written analytic formulas — strong acids dissociate completely, while weak acids follow the acid-constant equilibrium before the equivalence point and behave as a weak base after it. The autoprotolysis of water &#40;<span class="tex">$10^&#123;-7&#125;$</span>&#41; keeps the pH finite near neutrality.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-af04638c-2615-4195-a45e-d6d85af6d6cd"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-af04638c-2615-4195-a45e-d6d85af6d6cd"><div class="pluto-docs-binding">
 <span id="calc_pH">calc_pH</span>
 <div class="markdown"><p>pH after adding <code>v_Base_added</code> mL of NaOH to the acid described by the other args.</p>
 
@@ -2053,7 +2506,7 @@ function calc_pH(v_Base_added::Float64, pKa::Float64, c0_Acid::Float64,
         end
     end
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d690f83a-7c2e-11eb-14d7-79a250deb473"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-d690f83a-7c2e-11eb-14d7-79a250deb473"><div class="pluto-docs-binding">
 <span id="equivalence_volume">equivalence_volume</span>
 <div class="markdown"><p>Volume of titrant &#40;mL&#41; at the equivalence point: n&#40;acid&#41; &#61; n&#40;base added&#41;.</p>
 
@@ -2070,7 +2523,7 @@ function equivalence_volume(pKa::Float64, c0_Acid::Float64, v0_Acid::Float64, c0
         return (c0_Acid - c0_H) * v0_Acid / c0_Base
     end
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-02c0320c-7c56-4fe5-8f8c-9ab0f733b28e"></pluto-output><pre class="pl-code"><code class="pl-jl">let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-02c0320c-7c56-4fe5-8f8c-9ab0f733b28e"></pluto-output><pre class="pl-code"><code class="pl-jl">let
     # end of the x-axis: twice the equivalence volume (or the slider reach)
     v_end = max(2.0 * equivalence_volume(pKa, c0_Acid, v0_Acid, c0_Base), 1.0)
 
@@ -2106,15 +2559,15 @@ end</code></pre></div>
     axislegend(ax; position = :rb)
     fig
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9dee0462-b5af-4962-a65b-7ac7b2faf3df"><div class="markdown"><h3 id="Current-titration-point">Current titration point</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9dee0462-b5af-4962-a65b-7ac7b2faf3df"><div class="markdown"><h3 id="Current-titration-point">Current titration point</h3>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f153b4b8-7ba0-11eb-37ec-4f1a3dbe20e8"><div class="markdown"><p><strong>pH at the current added volume:</strong> 10.83</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-f153b4b8-7ba0-11eb-37ec-4f1a3dbe20e8"><div class="markdown"><p><strong>pH at the current added volume:</strong> 10.83</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f153b4b8-7ba0-11eb-37ec-4f1a3dbe20e9"><div class="markdown"><p><strong>Equivalence-point volume of titrant &#40;mL&#41;:</strong> 24.67</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-f153b4b8-7ba0-11eb-37ec-4f1a3dbe20e9"><div class="markdown"><p><strong>Equivalence-point volume of titrant &#40;mL&#41;:</strong> 24.67</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-a7e6ac40-51bd-46d7-a21c-ad294fa23d5a"><div class="markdown"><h4 id="Exercises">Exercises</h4>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-a7e6ac40-51bd-46d7-a21c-ad294fa23d5a"><div class="markdown"><h4 id="Exercises">Exercises</h4>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ab20be4e-d214-4c0e-85df-c293724c978e"><div class="markdown"><ol>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-ab20be4e-d214-4c0e-85df-c293724c978e"><div class="markdown"><ol>
 <li><p>Set <span class="tex">$\mathrm&#123;p&#125;K_\mathrm&#123;a&#125; &#61; -6$</span> &#40;a strong acid like HCl&#41; and add base step by step. Where is the equivalence point, and where does the pH jump?</p>
 </li>
 <li><p>Now set <span class="tex">$\mathrm&#123;p&#125;K_\mathrm&#123;a&#125; &#61; 4.75$</span> &#40;acetic acid&#41;. Notice the higher starting pH, the flat <strong>buffer region</strong>, and that the equivalence point now sits <em>above</em> pH 7.</p>
@@ -2125,25 +2578,25 @@ end</code></pre></div>
 </li>
 </ol>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-975a203f-e2d8-4f21-a4af-62212c7a9423"><div class="markdown"><h3 id="Indicators">Indicators</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-975a203f-e2d8-4f21-a4af-62212c7a9423"><div class="markdown"><h3 id="Indicators">Indicators</h3>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-7f5a2d2a-62fe-4985-b0fb-8559d9124801"><div class="markdown"><p>Another way of finding the equivalence point is a <strong>pH indicator</strong> — a compound that changes colour over a characteristic pH range. The jump in pH around the equivalence point is usually large enough that the colour change pinpoints it. A few common indicators and their ranges:</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-7f5a2d2a-62fe-4985-b0fb-8559d9124801"><div class="markdown"><p>Another way of finding the equivalence point is a <strong>pH indicator</strong> — a compound that changes colour over a characteristic pH range. The jump in pH around the equivalence point is usually large enough that the colour change pinpoints it. A few common indicators and their ranges:</p>
 <table><tr><th align="right">Indicator</th><th align="center">pH range</th></tr><tr><td align="right">Methyl orange</td><td align="center">3.1 – 4.4</td></tr><tr><td align="right">Litmus</td><td align="center">5.0 – 8.0</td></tr><tr><td align="right">Bromothymol blue</td><td align="center">6.0 – 7.6</td></tr><tr><td align="right">Phenolphthalein</td><td align="center">8.3 – 10.0</td></tr><tr><td align="right">Alizarin yellow</td><td align="center">10.1 – 12.0</td></tr></table>
 <p>Compare the current pH above with these ranges: which indicator would change colour right at <em>your</em> equivalence point?</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d2fe14b6-59a9-4b9d-9028-3c9f41e91d1c"><div class="markdown"><h2 id="Appendix-—-Modelling-the-curve">Appendix — Modelling the curve</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-d2fe14b6-59a9-4b9d-9028-3c9f41e91d1c"><div class="markdown"><h2 id="Appendix-—-Modelling-the-curve">Appendix — Modelling the curve</h2>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-76baa379-4a48-4268-871e-9e68db92c528"><div class="markdown"><h3 id="Strong-acids">Strong acids</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-76baa379-4a48-4268-871e-9e68db92c528"><div class="markdown"><h3 id="Strong-acids">Strong acids</h3>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d2323592-e4eb-4ac1-ab86-741910e1738c"><div class="markdown"><p>At the start &#40;no base added&#41; a strong acid dissociates completely, so <span class="tex">$c_0\mathrm&#123;&#40;H_3O^&#43;&#41;&#125; &#61; c_0\mathrm&#123;&#40;HA&#41;&#125;$</span> and <span class="tex">$\mathrm&#123;pH&#125; &#61; -\log&#123;c_0\mathrm&#123;&#40;H_3O^&#43;&#41;&#125;&#125;$</span>. While base is added, hydronium ions are consumed one for one, giving &#40;before the equivalence point&#41;</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-d2323592-e4eb-4ac1-ab86-741910e1738c"><div class="markdown"><p>At the start &#40;no base added&#41; a strong acid dissociates completely, so <span class="tex">$c_0\mathrm&#123;&#40;H_3O^&#43;&#41;&#125; &#61; c_0\mathrm&#123;&#40;HA&#41;&#125;$</span> and <span class="tex">$\mathrm&#123;pH&#125; &#61; -\log&#123;c_0\mathrm&#123;&#40;H_3O^&#43;&#41;&#125;&#125;$</span>. While base is added, hydronium ions are consumed one for one, giving &#40;before the equivalence point&#41;</p>
 <p class="tex">$$c\mathrm&#123;&#40;H_3O^&#43;&#41;&#125; &#61; \frac&#123;c_0\mathrm&#123;&#40;HA&#41;&#125;\,V_0\mathrm&#123;&#40;HA&#41;&#125; - c_0\mathrm&#123;&#40;NaOH&#41;&#125;\,V_&#123;\text&#123;added&#125;&#125;&#125;&#123;V_0\mathrm&#123;&#40;HA&#41;&#125; &#43; V_&#123;\text&#123;added&#125;&#125;&#125; &#43; 10^&#123;-7&#125;.$$</p>
 <p>The <span class="tex">$10^&#123;-7&#125;$</span> term accounts for the autoprotolysis of water near neutral pH. After the equivalence point the solution is a diluted base, so we use</p>
 <p class="tex">$$c\mathrm&#123;&#40;OH^-&#41;&#125; &#61; \frac&#123;c_0\mathrm&#123;&#40;NaOH&#41;&#125;\,V_&#123;\text&#123;added&#125;&#125; - c_0\mathrm&#123;&#40;HA&#41;&#125;\,V_0\mathrm&#123;&#40;HA&#41;&#125;&#125;&#123;V_0\mathrm&#123;&#40;HA&#41;&#125; &#43; V_&#123;\text&#123;added&#125;&#125;&#125;,\qquad
 c\mathrm&#123;&#40;H_3O^&#43;&#41;&#125; &#61; \frac&#123;10^&#123;-14&#125;&#125;&#123;c\mathrm&#123;&#40;OH^-&#41;&#125;&#125;.$$</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-4811fcde-5bfa-4c45-a32f-d39343651c90"><div class="markdown"><h3 id="Medium-strong-and-weak-acids">Medium-strong and weak acids</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-4811fcde-5bfa-4c45-a32f-d39343651c90"><div class="markdown"><h3 id="Medium-strong-and-weak-acids">Medium-strong and weak acids</h3>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-50437455-4784-43ff-ac9c-5abdb43787fe"><div class="markdown"><p>For weak acids the acid constant <span class="tex">$K_\mathrm&#123;a&#125;$</span> must be considered. At the starting point</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-50437455-4784-43ff-ac9c-5abdb43787fe"><div class="markdown"><p>For weak acids the acid constant <span class="tex">$K_\mathrm&#123;a&#125;$</span> must be considered. At the starting point</p>
 <p class="tex">$$c_0\mathrm&#123;&#40;H_3O^&#43;&#41;&#125; &#61; -\frac&#123;K_&#123;\mathrm&#123;a&#125;&#125;&#125;&#123;2&#125; &#43; \sqrt&#123;\frac&#123;K_&#123;\mathrm&#123;a&#125;&#125;^2&#125;&#123;4&#125; &#43; K_&#123;\mathrm&#123;a&#125;&#125;\,c_0\mathrm&#123;&#40;HA&#41;&#125;&#125;.$$</p>
 <p>Between the starting point and the equivalence point the solution is a <strong>buffer</strong>, with</p>
 <p class="tex">$$c\mathrm&#123;&#40;H_3O^&#43;&#41;&#125; &#61; K_&#123;\mathrm&#123;a&#125;&#125;\left&#40;\frac&#123;c_0\mathrm&#123;&#40;H_3O^&#43;&#41;&#125;\,V_0\mathrm&#123;&#40;HA&#41;&#125;&#125;&#123;c_0\mathrm&#123;&#40;H_3O^&#43;&#41;&#125;\,V_0\mathrm&#123;&#40;HA&#41;&#125; &#43; c_0\mathrm&#123;&#40;NaOH&#41;&#125;\,V_&#123;\text&#123;added&#125;&#125;&#125; - 1\right&#41;.$$</p>
@@ -2151,9 +2604,9 @@ c\mathrm&#123;&#40;H_3O^&#43;&#41;&#125; &#61; \frac&#123;10^&#123;-14&#125;&#12
 <p class="tex">$$c_0\mathrm&#123;&#40;OH^-&#41;&#125; &#61; -\frac&#123;K_&#123;\mathrm&#123;b&#125;&#125;&#125;&#123;2&#125; &#43; \sqrt&#123;\frac&#123;K_&#123;\mathrm&#123;b&#125;&#125;^2&#125;&#123;4&#125; &#43; K_&#123;\mathrm&#123;b&#125;&#125;\,c_0\mathrm&#123;&#40;A^-&#41;&#125;&#125;,\qquad K_\mathrm&#123;b&#125; &#61; \frac&#123;10^&#123;-14&#125;&#125;&#123;K_\mathrm&#123;a&#125;&#125;,$$</p>
 <p>which is added to the excess hydroxide from the added base before converting to <span class="tex">$c\mathrm&#123;&#40;H_3O^&#43;&#41;&#125;$</span>. These are exactly the formulas implemented in <code>calc_pH</code> above.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-cec8f377-dc41-41ba-a3b3-d916acba1147"><div class="markdown"><h2 id="Interested-in-Contributing?">Interested in Contributing?</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-cec8f377-dc41-41ba-a3b3-d916acba1147"><div class="markdown"><h2 id="Interested-in-Contributing?">Interested in Contributing?</h2>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-4336e057-2a02-47d6-8fd9-e9cf9ec29399"><div class="markdown"><p>There is still a lot that can be done — here are some ideas:</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-4336e057-2a02-47d6-8fd9-e9cf9ec29399"><div class="markdown"><p>There is still a lot that can be done — here are some ideas:</p>
 <ul>
 <li><p>Di- and triprotonic acids as options &#40;<em>Medium</em>&#41;</p>
 </li>
@@ -2167,19 +2620,41 @@ c\mathrm&#123;&#40;H_3O^&#43;&#41;&#125; &#61; \frac&#123;10^&#123;-14&#125;&#12
 </div></pluto-output></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">using WasmMakie, PlutoUI</code></pre></div>
 </main>
-<script src="Titration.islands/shim.js"></script>
-<script>
+<script id="snapshot-file-protocol-warning">
 (function () {
+  if (window.location.protocol !== "file:") return;
+  function showSnapshotFileWarning() {
+    if (document.getElementById("snapshot-file-protocol-warning-banner")) return;
+    var banner = document.createElement("div");
+    banner.id = "snapshot-file-protocol-warning-banner";
+    banner.setAttribute("role", "alert");
+    banner.style.cssText = "position:fixed;z-index:2147483647;left:16px;right:16px;top:16px;padding:16px 20px;border:2px solid #b45309;border-radius:12px;background:#fffbeb;color:#451a03;font:600 16px/1.45 system-ui,sans-serif;box-shadow:0 12px 35px #0003";
+    banner.textContent = "This directory-style Snapshot export was opened directly from disk, so the browser cannot load its neighboring WebAssembly assets. Export with single_file=true for one directly openable HTML file, or serve this export directory over HTTP.";
+    document.body.prepend(banner);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showSnapshotFileWarning, { once: true });
+  else showSnapshotFileWarning();
+})();
+</script><script data-therapy-rerun="blocking" src="Titration.islands/shim.js"></script>
+<script data-therapy-rerun>
+(function () {
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+  }, { once: true, signal: lifecycle.signal });
   function collectBonds() {
     const vals = {};
-    document.querySelectorAll("bond[def]").forEach(function (b) {
+    root.querySelectorAll("bond[def]").forEach(function (b) {
       const inputs = Array.from(b.querySelectorAll("input,select,textarea"));
       const valueInputs = inputs.filter(function (inp) {
         return inp.type !== "submit" && inp.type !== "reset";
       });
       const holder = b.firstElementChild;
       if (!inputs.length) {
-        if (holder && holder.value !== undefined) vals[b.getAttribute("def")] = holder.value;
+        if (holder && holder.value !== undefined) vals[b.getAttribute("def")] = ArrayBuffer.isView(holder.value) ? Array.from(holder.value) : holder.value;
         return;
       }
       function inputValue(inp) {
@@ -2216,60 +2691,166 @@ c\mathrm&#123;&#40;H_3O^&#43;&#41;&#125; &#61; \frac&#123;10^&#123;-14&#125;&#12
     });
     return vals;
   }
+  function activeRenderAll() {
+    return (root !== document && root.__pi_renderAll) || window.__pi_renderAll;
+  }
   async function rerender() {
-    if (window.__pi_renderAll) { try { await window.__pi_renderAll(collectBonds()); } catch (e) { console.warn(e); } }
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    var fn = activeRenderAll();
+    if (fn) { try { await fn(collectBonds()); } catch (e) { console.warn(e); } }
   }
   document.addEventListener("input", function (e) {
-    if (e.target.closest && e.target.closest("bond[def]")) rerender();
-  }, true);
+    var bond = e.target.closest && e.target.closest("bond[def]");
+    if (bond && root.contains(bond)) rerender();
+  }, { capture: true, signal: lifecycle.signal });
   // Pluto's Button dispatches a non-bubbling `input` event on its wrapper and
   // stops the click at the button. Capture the click, then rerender after the
   // widget's target-phase handler increments the wrapper's numeric value.
   document.addEventListener("click", function (e) {
-    if (e.target.closest && e.target.closest('bond[def] input[type="button"]'))
+    var button = e.target.closest && e.target.closest('bond[def] input[type="button"]');
+    if (button && root.contains(button))
       setTimeout(rerender, 0);
-  }, true);
-  (function wait() { window.__pi_renderAll ? rerender() : setTimeout(wait, 50); })();
+  }, { capture: true, signal: lifecycle.signal });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    activeRenderAll() ? rerender() : (waitTimer = setTimeout(wait, 50));
+  })();
 })();
 </script>
 
-<script>
+<script data-therapy-rerun>
 (function () {
-  function render(root) { (root || document).querySelectorAll(".tex").forEach(function (s) {
-    if (s.dataset.r) return;
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  let observer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+    if (observer) observer.disconnect();
+  }, { once: true, signal: lifecycle.signal });
+  function render() { root.querySelectorAll(".tex").forEach(function (s) {
+    if (s.dataset.r || s.querySelector('.katex')) { s.dataset.r = '1'; return; }
     var t = s.textContent.trim();
     var disp = t.indexOf("$$") === 0;
     t = t.replace(/^\$\$?/, "").replace(/\$\$?$/, "");
     try { katex.render(t, s, { displayMode: disp, throwOnError: false }); s.dataset.r = "1"; } catch (e) {}
   }); }
-  (function wait() { window.katex ? render() : setTimeout(wait, 80); })();
-  new MutationObserver(function () { window.katex && render(); }).observe(document.body, { childList: true, subtree: true });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    window.katex ? render() : (waitTimer = setTimeout(wait, 80));
+  })();
+  observer = new MutationObserver(function () { window.katex && render(); });
+  observer.observe(root, { childList: true, subtree: true });
 })();
 </script>
 
-<script type="module">
-import { parser } from "https://esm.sh/@plutojl/lezer-julia@1.2.0";
-import { highlightTree, classHighlighter } from "https://esm.sh/@lezer/highlight@1.2.3";
-const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function hl(code) {
-  const tree = parser.parse(code); let out = "", pos = 0;
+<script data-therapy-rerun>
+(function () {
+  const script = document.currentScript;
+  const root = (script && script.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+  }, { once: true, signal: lifecycle.signal });
+  Promise.all([
+    import("https://esm.sh/@plutojl/lezer-julia@1.2.0?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3"),
+    import("https://esm.sh/@lezer/highlight@1.2.3?deps=@lezer/common@1.5.2"),
+    import("https://esm.sh/@lezer/common@1.5.2")
+  ]).then(function (modules) {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    const parser = modules[0].parser;
+    const highlightTree = modules[1].highlightTree;
+    const classHighlighter = modules[1].classHighlighter;
+    const parseMixed = modules[2].parseMixed;
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Pluto's editor uses parseMixed so a Julia tagged/call string can be parsed by
+// the language it contains. Keep that proven AST/range approach here: HTML tags,
+// <script> JavaScript, and <style> CSS are highlighted without ever executing the
+// source. Plain triple strings remain Julia strings.
+    function htmlTag(node, read) {
+  if (node.name !== "NsStringLiteral" && node.name !== "StringLiteral") return "";
+  if (node.name === "NsStringLiteral" && node.firstChild)
+    return read(node.firstChild.from, node.firstChild.to);
+  const args = node.parent;
+  const owner = args && args.name === "Arguments" ? args.parent : null;
+  if (owner && owner.name === "CallExpression" && owner.firstChild)
+    return read(owner.firstChild.from, owner.firstChild.to);
+  if (owner && owner.name === "MacrocallExpression") {
+    const macro = owner.getChild("MacroIdentifier");
+    if (macro) return read(macro.from, macro.to);
+  }
+  return "";
+    }
+    const isHtmlTag = tag => tag === "html" || tag === "@htl" || tag === "HTML" || tag === "Base.HTML";
+    function containsEmbeddedHtml(tree, code) {
+  const cursor = tree.cursor();
+  do {
+    if (isHtmlTag(htmlTag(cursor.node, (from, to) => code.slice(from, to)))) return true;
+  } while (cursor.next());
+  return false;
+    }
+    let mixedParserPromise;
+    function loadMixedParser() {
+  return mixedParserPromise ||= import("https://esm.sh/@codemirror/lang-html@6.4.11?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3").then(({ htmlLanguage }) =>
+    parser.configure({ wrap: parseMixed((cursor, input) => {
+  const node = cursor.node;
+  const tag = htmlTag(node, (from, to) => input.read(from, to));
+  if (!isHtmlTag(tag)) return null;
+  const firstDelimiter = node.getChild('"'.repeat(3)) || node.getChild('"');
+  const lastDelimiter = node.lastChild;
+  if (!firstDelimiter || !lastDelimiter) return null;
+  const from = firstDelimiter.to, to = Math.min(lastDelimiter.from, input.length);
+  if (from >= to) return null;
+  const overlay = [];
+  let start = from;
+  if (node.firstChild) {
+    const child = node.firstChild.cursor();
+    do {
+      if (start < child.from) overlay.push({ from: start, to: child.from });
+      start = child.to;
+    } while (child.nextSibling());
+  }
+  if (start < to) overlay.push({ from: start, to });
+  return { parser: htmlLanguage.parser, overlay };
+    }) })
+  );
+    }
+    async function hl(code) {
+  const juliaTree = parser.parse(code);
+  const tree = containsEmbeddedHtml(juliaTree, code) ? (await loadMixedParser()).parse(code) : juliaTree;
+  let out = "", pos = 0;
   highlightTree(tree, classHighlighter, (from, to, cls) => {
     if (from > pos) out += esc(code.slice(pos, from));
     out += '<span class="' + cls + '">' + esc(code.slice(from, to)) + '</span>'; pos = to;
   });
   out += esc(code.slice(pos)); return out;
-}
-document.querySelectorAll("code.pl-jl").forEach(el => {
-  try { el.innerHTML = hl(el.textContent); } catch (e) { console.warn("pl-hl", e); }
-});
+    }
+    root.querySelectorAll("code.pl-jl:not([data-snapshot-highlighted])").forEach(async el => {
+      if (lifecycle.signal.aborted || !el.isConnected) return;
+      try {
+        el.innerHTML = await hl(el.textContent);
+        if (!lifecycle.signal.aborted && el.isConnected) el.dataset.snapshotHighlighted = "1";
+      } catch (e) { if (!lifecycle.signal.aborted) console.warn("pl-hl", e); }
+    });
+  }).catch(function (e) {
+    if (!lifecycle.signal.aborted) console.warn("pl-hl", e);
+  });
+})();
 </script>
 
-<script>
+<script data-therapy-rerun>
+(function () {
+const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+const lifecycle = new AbortController();
+window.addEventListener("therapy:router:before-swap", function () { lifecycle.abort(); },
+  { once: true, signal: lifecycle.signal });
 document.addEventListener("click", function (e) {
   if (!e.target.closest) return;
   var pre = e.target.closest("pluto-tree > pluto-tree-prefix");
-  if (pre && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
-});
+  if (pre && root.contains(pre) && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
+}, { signal: lifecycle.signal });
+})();
 </script>
 
 </body>

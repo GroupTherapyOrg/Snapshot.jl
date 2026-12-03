@@ -35,6 +35,9 @@ using PlutoUI, PlutoTeachingTools, PlutoImageCoordinatePicker, WasmMakie
 # ╔═╡ 9f0f999c-4c4f-40a9-83b9-08b5b1cffa80
 using ImageShow, ImageIO, Colors
 
+# ╔═╡ 8e920ff2-9cc0-507d-bccc-d53f7291fdbd
+TableOfContents()
+
 # ╔═╡ 98bca732-c2c6-4a79-b57b-f3d10a7d5845
 md" # Fractals: A Mathematical Concept 
 
@@ -1424,6 +1427,7 @@ version = "17.7.0+0"
 
 # ╔═╡ Cell order:
 # ╠═2e3a7a3a-2fa7-11ef-1b80-d793aa08ee42
+# ╟─8e920ff2-9cc0-507d-bccc-d53f7291fdbd
 # ╠═9f0f999c-4c4f-40a9-83b9-08b5b1cffa80
 # ╟─98bca732-c2c6-4a79-b57b-f3d10a7d5845
 # ╟─60ee1932-63c1-45c4-a9a1-a9822a19f925

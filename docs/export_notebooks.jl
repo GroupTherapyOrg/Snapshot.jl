@@ -39,6 +39,7 @@ const EXPORTER_INPUTS = [
     joinpath(@__DIR__, "..", "src", "pluto_css.jl"),
     joinpath(@__DIR__, "..", "assets", "pluto-base.css"),
     joinpath(@__DIR__, "..", "assets", "classic-themes.css"),
+    joinpath(@__DIR__, "..", "assets", "shim.js"),
 ]
 const DIRECT_DEPENDENCY_FINGERPRINT = join(sort([
     string(info.name, '=', info.version, ':', something(info.tree_hash, info.git_revision, "path"))
