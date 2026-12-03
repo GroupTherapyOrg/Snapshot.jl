@@ -170,6 +170,23 @@ input[type=range]{accent-color:var(--color-primary);width:15rem;vertical-align:m
 select,input[type=number]{accent-color:var(--color-primary)}
 bond{display:inline-block}
 a{color:var(--color-primary)}
+/* Tailwind's preflight deliberately removes native control chrome. Restore a clear,
+   theme-aware affordance for raw HTML controls whose authors did not claim styling
+   ownership with a class, inline style, or data-snapshot-unstyled. Pluto commonly
+   places HTML-literal controls below transparent <div> / <bond> wrappers, so this is
+   intentionally descendant-scoped rather than direct-child-scoped. The final :not()
+   prevents the fallback from crossing into an authored component wrapper. */
+:where(pluto-output[data-mime="text/html"]) :where(button,input:not([type]),input[type="button"],input[type="submit"],input[type="reset"],input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  box-sizing:border-box;font:inherit;color:var(--color-base-content);background:var(--color-base-100);border:1px solid var(--color-base-300);border-radius:var(--radius-field,.5rem)
+}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  display:inline-flex;align-items:center;justify-content:center;min-height:2.5rem;padding:.55rem .9rem;font-weight:600;line-height:1.2;cursor:pointer;background:var(--color-primary);color:var(--color-primary-content);border-color:var(--color-primary)
+}
+:where(pluto-output[data-mime="text/html"]) :where(input:not([type]),input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){min-height:2.5rem;padding:.45rem .65rem}
+:where(pluto-output[data-mime="text/html"]) :where(input[type="checkbox"],input[type="radio"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){accent-color:var(--color-primary)}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):hover:not(:disabled){background:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content));border-color:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content))}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):disabled{opacity:.5;cursor:not-allowed}
 /* floating DaisyUI theme picker (test control): swaps <html data-theme>; because the
    ported Pluto output CSS reads DaisyUI --color-* tokens, ONE swap restyles every cell */
 .snap-theme-picker{position:fixed;top:.75rem;left:.75rem;z-index:50;display:flex;align-items:center;gap:.4rem;background:var(--color-base-200);color:var(--color-base-content);border:1px solid var(--color-base-300);border-radius:.6rem;padding:.35rem .55rem;box-shadow:0 1px 4px rgba(0,0,0,.14);font-size:.8rem;line-height:1}
@@ -1991,31 +2008,31 @@ a:visited {
 </style>
 
 <div class="snap-cells">
-<div class="pl-cell"><pluto-output class="rich_output" id="out-73c8532e-09a6-429b-b8f6-530c00d92428"><div class="markdown"><h1 id="Interactivity-with-HTML">Interactivity with HTML</h1>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-73c8532e-09a6-429b-b8f6-530c00d92428"><div class="markdown"><h1 id="Interactivity-with-HTML">Interactivity with HTML</h1>
 <p>Pluto notebooks can use the <code>@bind</code> macro for interactive inputs. Neat&#33;</p>
 <p>If you&#39;re completely new to coding anything interactive in a web browser, the easiest way to get started is with the <code>PlutoUI</code> package in Julia. &#40;Check out the <a href="https://featured.plutojl.org/basic/plutoui.jl">PlutoUI featured notebook</a> if you&#39;d like to learn more about that&#33;&#41;</p>
 <p>If you have some experience with HTML, or if you would like to learn how to make your own interactive elements, this notebook is for you&#33; We&#39;ll cover the basics of using <code>@bind</code> with HTML elements. Let&#39;s get started&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-db24490e-7eac-11ea-094e-9d3fc8f22784"><div class="markdown"><h2 id="Bound-variables">Bound variables</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-db24490e-7eac-11ea-094e-9d3fc8f22784"><div class="markdown"><h2 id="Bound-variables">Bound variables</h2>
 <p>A basic interactive cell looks like this: we use the <code>@bind</code> macro, define a Julia variable, and add a bit of HTML code that creates an <code>&lt;input&gt;</code> element. The HTML element will be rendered as the cell&#39;s output.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-bd24d02c-7eac-11ea-14ab-95021678e71e"><bond def="x" unique_id="dyqarmaadidr"><input type=range></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind x html"&lt;input type=range&gt;"</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-cf72c8a2-7ead-11ea-32b7-d31d5b2dacc2"><div class="markdown"><p>That&#39;s all you need&#33; Pluto will synchronise the value of <code>x</code> with the latest value of the HTML input. Try moving the slider&#33; 👆</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-bd24d02c-7eac-11ea-14ab-95021678e71e"><bond def="x" unique_id="zvjxntxtbmfx"><input type=range></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind x html"&lt;input type=range&gt;"</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-cf72c8a2-7ead-11ea-32b7-d31d5b2dacc2"><div class="markdown"><p>That&#39;s all you need&#33; Pluto will synchronise the value of <code>x</code> with the latest value of the HTML input. Try moving the slider&#33; 👆</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-cb1fd532-7eac-11ea-307c-ab16b1977819">50</pluto-output><pre class="pl-code"><code class="pl-jl">x</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-0a7018ca-2afe-42b1-850f-a649e570709f"><div class="markdown"><p>A neat aspect of this <code>@bind</code> macro is that on the Julia side, <code>x</code> is just a normal integer:</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-cb1fd532-7eac-11ea-307c-ab16b1977819">50</pluto-output><pre class="pl-code"><code class="pl-jl">x</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-0a7018ca-2afe-42b1-850f-a649e570709f"><div class="markdown"><p>A neat aspect of this <code>@bind</code> macro is that on the Julia side, <code>x</code> is just a normal integer:</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-cb65a4ee-02e5-4779-8728-b994d8af645d">Int64</pluto-output><pre class="pl-code"><code class="pl-jl">typeof(x)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-816ea402-7eae-11ea-2134-fb595cca3068"><div class="markdown"><p>Not an observable, callback, or something else that you need to wrap your head around. You can use <code>x</code> like you would any other number, and Pluto&#39;s reactivity means anything depending on <code>x</code> will be updated with it. 🚀</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-cb65a4ee-02e5-4779-8728-b994d8af645d">Int64</pluto-output><pre class="pl-code"><code class="pl-jl">typeof(x)</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-816ea402-7eae-11ea-2134-fb595cca3068"><div class="markdown"><p>Not an observable, callback, or something else that you need to wrap your head around. You can use <code>x</code> like you would any other number, and Pluto&#39;s reactivity means anything depending on <code>x</code> will be updated with it. 🚀</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-1ebba747-47f8-4ecd-809d-359e6d803ddc">2500</pluto-output><pre class="pl-code"><code class="pl-jl">y = x^2</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-5301eb68-7f14-11ea-3ff6-1f075bf73955"><div class="markdown"><h2 id="Input-types">Input types</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-1ebba747-47f8-4ecd-809d-359e6d803ddc">2500</pluto-output><pre class="pl-code"><code class="pl-jl">y = x^2</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-5301eb68-7f14-11ea-3ff6-1f075bf73955"><div class="markdown"><h2 id="Input-types">Input types</h2>
 <p>You can use binds with anything that fires an <a href="https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/input_event"><code>input</code> event</a>. For example:</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-4a235d55-a80f-43c7-8f13-759976d88656"><bond def="a" unique_id="mbqefdgqnzao"><input type=range ></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind a html"&lt;input type=range &gt;"</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-33b5374c-91d1-4122-82c5-f793d063ffdc"><bond def="b" unique_id="ughglnsaavvh"><input type=text ></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind b html"&lt;input type=text &gt;"</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d38d06f2-90ce-4e5a-9218-f5a52812e4a2"><bond def="c" unique_id="jsjfosddwypv"><input type=checkbox ></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind c html"&lt;input type=checkbox &gt;"</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9985a640-c1d3-48dc-b00b-d7500085a37b"><bond def="d" unique_id="gpnskggmiirf"><select>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-4a235d55-a80f-43c7-8f13-759976d88656"><bond def="a" unique_id="peqoqbuhtbiz"><input type=range ></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind a html"&lt;input type=range &gt;"</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-33b5374c-91d1-4122-82c5-f793d063ffdc"><bond def="b" unique_id="sszwkdmezizh"><input type=text ></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind b html"&lt;input type=text &gt;"</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-d38d06f2-90ce-4e5a-9218-f5a52812e4a2"><bond def="c" unique_id="txwvepndpfcs"><input type=checkbox ></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind c html"&lt;input type=checkbox &gt;"</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9985a640-c1d3-48dc-b00b-d7500085a37b"><bond def="d" unique_id="lfwwrftypxwl"><select>
 	<option value='one'>First</option>
 	<option value='two'>Second</option>
 </select>
@@ -2025,18 +2042,18 @@ a:visited {
 	&lt;option value='two'&gt;Second&lt;/option&gt;
 &lt;/select&gt;
 """</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-b6501bfb-5e1d-40b9-bd16-d38085d2611d"><bond def="e" unique_id="twbhyqbuqecq"><input type=color ></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind e html"&lt;input type=color &gt;"</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f595bdb6-bd15-4c62-9de6-49f14c7d365a"><bond def="f" unique_id="eegevceiarjk"><input type=date></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind f html"&lt;input type=date&gt;"</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ede8009e-7f15-11ea-192a-a5c6135a9dcf"><pluto-tree class="collapsed Tuple"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Tuple"><p-r><p-k>1</p-k><p-v>50</p-v></p-r><p-r><p-k>2</p-k><p-v>""</p-v></p-r><p-r><p-k>3</p-k><p-v>false</p-v></p-r><p-r><p-k>4</p-k><p-v>"one"</p-v></p-r><p-r><p-k>5</p-k><p-v>"#000000"</p-v></p-r><p-r><p-k>6</p-k><p-v>2026-01-01T00:00:00</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl">(a, b, c, d, e, f)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-c1b9fbbb-3629-4abf-b11a-b7345b01d403"><div class="markdown"><h2 id="Scripting-inputs-with-Javascript">Scripting inputs with Javascript</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b6501bfb-5e1d-40b9-bd16-d38085d2611d"><bond def="e" unique_id="krxhbaquzaeh"><input type=color ></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind e html"&lt;input type=color &gt;"</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-f595bdb6-bd15-4c62-9de6-49f14c7d365a"><bond def="f" unique_id="mwqodinyewtz"><input type=date></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind f html"&lt;input type=date&gt;"</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.tree+object" id="out-ede8009e-7f15-11ea-192a-a5c6135a9dcf"><pluto-tree class="collapsed Tuple"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Tuple"><p-r><p-k>1</p-k><p-v>50</p-v></p-r><p-r><p-k>2</p-k><p-v>""</p-v></p-r><p-r><p-k>3</p-k><p-v>false</p-v></p-r><p-r><p-k>4</p-k><p-v>"one"</p-v></p-r><p-r><p-k>5</p-k><p-v>"#000000"</p-v></p-r><p-r><p-k>6</p-k><p-v>2026-01-01T00:00:00</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl">(a, b, c, d, e, f)</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-c1b9fbbb-3629-4abf-b11a-b7345b01d403"><div class="markdown"><h2 id="Scripting-inputs-with-Javascript">Scripting inputs with Javascript</h2>
 <p>You can also use Javascript to write more complicated inputs. </p>
 <p>To get started with this, add a <code>&lt;script&gt;</code> tag to your cell. The easiest setup is to make the script a child of the cell&#39;s root element. Then you can use <code>currentScript.parentElement</code> to select the script&#39;s parent element.</p>
 <p>For instance, here a HTML snippet with a script added to it.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-2969d603-9b6c-403e-abdc-af078c2e53f1"><div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-2969d603-9b6c-403e-abdc-af078c2e53f1"><div>
 	Let's make something interactive here!
 	
-	<script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+	<script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 		const div = currentScript.parentElement;
 	
@@ -2051,12 +2068,12 @@ a:visited {
 	&lt;/script&gt;
 &lt;/div&gt;
 """</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-de1b9643-66fa-4918-9a93-0f340c8548ba"><div class="markdown"><p>Now we can use the script to handle whatever interaction we want. For a simple element, let&#39;s add a button and count the number of clicks.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-de1b9643-66fa-4918-9a93-0f340c8548ba"><div class="markdown"><p>Now we can use the script to handle whatever interaction we want. For a simple element, let&#39;s add a button and count the number of clicks.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f1f53700-099b-4653-93f1-6b39acdc4c58"><div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-f1f53700-099b-4653-93f1-6b39acdc4c58"><div>
 	<button>Click me!</button>
 	
-	<script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+	<script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 		const div = currentScript.parentElement;
 		const button = div.querySelector("button");
@@ -2083,7 +2100,7 @@ a:visited {
 	&lt;/script&gt;
 &lt;/div&gt;
 """</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-cf9d49cc-fc70-480c-9f6b-850b0ba4c01f"><div class="markdown"><p>The script is now keeping track of clicks, but it&#39;s not sending that value anywhere.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-cf9d49cc-fc70-480c-9f6b-850b0ba4c01f"><div class="markdown"><p>The script is now keeping track of clicks, but it&#39;s not sending that value anywhere.</p>
 <p>We need to:</p>
 <ul>
 <li><p>Update the parent&#39;s element <code>value</code> property &#40;this is what Pluto will be reading&#41;.</p>
@@ -2092,10 +2109,10 @@ a:visited {
 </li>
 </ul>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-beb9a2bd-cbf5-4679-8403-fc249191f65e"><div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-beb9a2bd-cbf5-4679-8403-fc249191f65e"><div>
 	<button>Click me!</button>
 	
-	<script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+	<script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 		const div = currentScript.parentElement;
 		const button = div.querySelector("button");
@@ -2140,12 +2157,12 @@ a:visited {
 	&lt;/script&gt;
 &lt;/div&gt;
 """</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-6b9a590b-ce24-4a9a-b5b4-5b353e6ccecf"><div class="markdown"><p>Okay, now we can use this HTML snippet with a <code>@bind</code> macro and see the result&#33;</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-6b9a590b-ce24-4a9a-b5b4-5b353e6ccecf"><div class="markdown"><p>Okay, now we can use this HTML snippet with a <code>@bind</code> macro and see the result&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-e3eb31ae-c512-426f-915c-01144edbc90d"><bond def="counter" unique_id="ettfqcssmohp"><div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-e3eb31ae-c512-426f-915c-01144edbc90d"><bond def="counter" unique_id="fckpokzixzpp"><div>
 	<button>Click me!</button>
 	
-	<script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+	<script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 		const div = currentScript.parentElement;
 		const button = div.querySelector("button");
@@ -2190,28 +2207,28 @@ a:visited {
 	&lt;/script&gt;
 &lt;/div&gt;
 """</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-5bd8b261-a89d-46a3-bb59-c95a1801c881">0</pluto-output><pre class="pl-code"><code class="pl-jl">counter</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-7b11caf2-1fc1-4e34-8b97-eab86e3557db"><div class="markdown"><div class="admonition tip"><p class="admonition-title">Tip</p><p>In this example, we immediately call <code>update&#40;&#41;</code> and trigger an input event with the initial value. If we didn&#39;t do that, the value of <code>counter</code> would be <code>nothing</code> until the first interaction. Whether that&#39;s appropriate, depends on the interaction you want. In this case, it made sense that the counter should start at 0&#33;</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-5bd8b261-a89d-46a3-bb59-c95a1801c881">0</pluto-output><pre class="pl-code"><code class="pl-jl">counter</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-7b11caf2-1fc1-4e34-8b97-eab86e3557db"><div class="markdown"><div class="admonition tip"><p class="admonition-title">Tip</p><p>In this example, we immediately call <code>update&#40;&#41;</code> and trigger an input event with the initial value. If we didn&#39;t do that, the value of <code>counter</code> would be <code>nothing</code> until the first interaction. Whether that&#39;s appropriate, depends on the interaction you want. In this case, it made sense that the counter should start at 0&#33;</p>
 </div>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-c50a5e52-7c95-445c-86ee-c60104a39dbd"><div class="markdown"><h2 id="Using-Julia-values-in-HTML">Using Julia values in HTML</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-c50a5e52-7c95-445c-86ee-c60104a39dbd"><div class="markdown"><h2 id="Using-Julia-values-in-HTML">Using Julia values in HTML</h2>
 <p>We&#39;ve seen how you can pass on values from an interactive HTML element on to Julia, but for proper interaction, we also want to do it the other way around&#33;</p>
 <p>The most basic way to do this is string interpolation. In this example, you can change the value of <code>limit</code> in the code to affect the maximum value of the slider. Try it out&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-2714a923-2be5-4cf9-97dd-75347968dfee">5</pluto-output><pre class="pl-code"><code class="pl-jl">limit = 5</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-1a338f77-d8f3-4569-a2d5-c174368a4761"><bond def="limited" unique_id="zlgokghahfwa">	<input type="range" min="0" max="5">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-2714a923-2be5-4cf9-97dd-75347968dfee">5</pluto-output><pre class="pl-code"><code class="pl-jl">limit = 5</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-1a338f77-d8f3-4569-a2d5-c174368a4761"><bond def="limited" unique_id="jytpviiufayt">	<input type="range" min="0" max="5">
 </bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind limited HTML("""
 	&lt;input type="range" min="0" max="$(limit)"&gt;
 """)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f39435d3-ed67-45f1-ae56-49cf5ec69d6e">2</pluto-output><pre class="pl-code"><code class="pl-jl">limited</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-e2854aa0-e3c5-423d-80d9-fc875c5dd54d"><div class="markdown"><p>Keep in mind that changing the value of <code>limit</code> will re-evaluate the slider cell, so it will reset the value.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-f39435d3-ed67-45f1-ae56-49cf5ec69d6e">2</pluto-output><pre class="pl-code"><code class="pl-jl">limited</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-e2854aa0-e3c5-423d-80d9-fc875c5dd54d"><div class="markdown"><p>Keep in mind that changing the value of <code>limit</code> will re-evaluate the slider cell, so it will reset the value.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-2cefd0de-db13-49c1-abeb-097792ef46f6"><div class="markdown"><p>For something even fancier, you can also interpolate value in Javascript. For example, here I have adapted my counter so it won&#39;t count past <code>limit</code>:</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-2cefd0de-db13-49c1-abeb-097792ef46f6"><div class="markdown"><p>For something even fancier, you can also interpolate value in Javascript. For example, here I have adapted my counter so it won&#39;t count past <code>limit</code>:</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f558f689-bd7a-4c65-8b3d-b3681a4ed013"><bond def="limited_counter" unique_id="nlcdkjtueowo"><div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-f558f689-bd7a-4c65-8b3d-b3681a4ed013"><bond def="limited_counter" unique_id="ntxbdhvjiefg"><div>
 	<button>Click me!</button>
 	
-	<script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+	<script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 		const div = currentScript.parentElement;
 		const button = div.querySelector("button");
@@ -2264,34 +2281,34 @@ a:visited {
 	&lt;/script&gt;
 &lt;/div&gt;
 """)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-901c2b84-14b8-4deb-89d6-705a4972582c">0</pluto-output><pre class="pl-code"><code class="pl-jl">limited_counter</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d5b3adc5-2c99-4901-adf5-8d8579a32b51"><div class="markdown"><div class="admonition tip"><p class="admonition-title">Tip</p><p>Interpolating values in Javascript is neat, but remember that we are just taking the string representation of the variable and pasting it in the javascript code. For some complex data types like dates, you will need to do a bit of conversion to turn them into proper javascript expressions.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-901c2b84-14b8-4deb-89d6-705a4972582c">0</pluto-output><pre class="pl-code"><code class="pl-jl">limited_counter</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-d5b3adc5-2c99-4901-adf5-8d8579a32b51"><div class="markdown"><div class="admonition tip"><p class="admonition-title">Tip</p><p>Interpolating values in Javascript is neat, but remember that we are just taking the string representation of the variable and pasting it in the javascript code. For some complex data types like dates, you will need to do a bit of conversion to turn them into proper javascript expressions.</p>
 </div>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-788c0b9b-238f-4402-b24f-52648103512e"><div class="markdown"><p>If you&#39;re looking for something more sophisticated than simple string interpolation,  check out the <a href="https://juliapluto.github.io/HypertextLiteral.jl/stable/">HyperTextLiteral package</a>&#33;</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-788c0b9b-238f-4402-b24f-52648103512e"><div class="markdown"><p>If you&#39;re looking for something more sophisticated than simple string interpolation,  check out the <a href="https://juliapluto.github.io/HypertextLiteral.jl/stable/">HyperTextLiteral package</a>&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-bb4b557b-e4fc-45f3-9d1f-060198167bfa"><div class="markdown"><h2 id="Reusing-elements">Reusing elements</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-bb4b557b-e4fc-45f3-9d1f-060198167bfa"><div class="markdown"><h2 id="Reusing-elements">Reusing elements</h2>
 <p>Once you&#39;ve written some neat interactive element, you may want to use it a few times in notebook. The easiest way is to put the HTML literal in a variable.</p>
 </div></pluto-output></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">myslider = html"""&lt;input type="range" min=50 max=100 step=5 style="width: 100%"&gt;""";</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-c5a5e243-39d6-43d9-8de7-887661ba99cd"><bond def="x1" unique_id="hlnuazdblvpt"><input type="range" min=50 max=100 step=5 style="width: 100%"></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind x1 myslider</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-3b6dc6d5-ce96-40f6-97f7-511ea6d49122"><bond def="x2" unique_id="fesacifzcyzv"><input type="range" min=50 max=100 step=5 style="width: 100%"></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind x2 myslider</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-3297233b-9567-4d5e-8138-93ebe20fed48"><pluto-tree class="collapsed Tuple"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Tuple"><p-r><p-k>1</p-k><p-v>75</p-v></p-r><p-r><p-k>2</p-k><p-v>75</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl">x1, x2</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-82c7b1ea-08c0-495f-baba-37e5497abde2"><div class="markdown"><p>It&#39;s as simple as that&#33;</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-c5a5e243-39d6-43d9-8de7-887661ba99cd"><bond def="x1" unique_id="hogapkhxcwat"><input type="range" min=50 max=100 step=5 style="width: 100%"></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind x1 myslider</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-3b6dc6d5-ce96-40f6-97f7-511ea6d49122"><bond def="x2" unique_id="lqgmtaumrwts"><input type="range" min=50 max=100 step=5 style="width: 100%"></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind x2 myslider</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.tree+object" id="out-3297233b-9567-4d5e-8138-93ebe20fed48"><pluto-tree class="collapsed Tuple"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Tuple"><p-r><p-k>1</p-k><p-v>75</p-v></p-r><p-r><p-k>2</p-k><p-v>75</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl">x1, x2</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-82c7b1ea-08c0-495f-baba-37e5497abde2"><div class="markdown"><p>It&#39;s as simple as that&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-863c5996-9892-4bfc-96ba-225fa4a2266c"><div class="markdown"><div class="admonition tip"><p class="admonition-title">Tip</p><p>To avoid confusing your readers, it&#39;s a good idea to put a <code>;</code> at the end of the cell where you define the interactive element, like we did here. This way, we only show sliders that are actually bound to something.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-863c5996-9892-4bfc-96ba-225fa4a2266c"><div class="markdown"><div class="admonition tip"><p class="admonition-title">Tip</p><p>To avoid confusing your readers, it&#39;s a good idea to put a <code>;</code> at the end of the cell where you define the interactive element, like we did here. This way, we only show sliders that are actually bound to something.</p>
 </div>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ff3abf71-cff6-459d-a622-0ec0ca8f164b"><div class="markdown"><p>This is is how the <code>PlutoUI</code> package works - it defines HTML literals - sometimes with their own scripts.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-ff3abf71-cff6-459d-a622-0ec0ca8f164b"><div class="markdown"><p>This is is how the <code>PlutoUI</code> package works - it defines HTML literals - sometimes with their own scripts.</p>
 <p>If you&#39;ve written some cool HTML inputs and you want to share them with others, you can also make a UI package&#33; Just publish those definitions as a Julia package and you&#39;re done&#33; ✨</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-582769e6-7eb1-11ea-077d-d9b4a3226aac"><div class="markdown"><h2 id="Behind-the-scenes">Behind the scenes</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-582769e6-7eb1-11ea-077d-d9b4a3226aac"><div class="markdown"><h2 id="Behind-the-scenes">Behind the scenes</h2>
 <p>If you&#39;re curious to learn a bit more about how this all works, keep reading&#33;</p>
 <h3 id="The-output-value">The output value</h3>
 <p>As we&#39;ve mentioned, bound values are just the latest value of the input element, rather than some kind of observable.</p>
 <p>The update mechanism is <em>lossy</em> and <em>lazy</em>, which means that it will skip values if your code is still running - and <strong>only send the latest value when your code is ready again</strong>. This is important when changing a slider from <code>0</code> to <code>100</code>, for example. If it would send all intermediate values, it might take a while for your code to process everything, causing a noticeable lag.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-8f829274-7eb1-11ea-3888-13c00b3ba70f"><div class="markdown"><h3 id="What-does-the-macro-do?">What does the macro do?</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-8f829274-7eb1-11ea-3888-13c00b3ba70f"><div class="markdown"><h3 id="What-does-the-macro-do?">What does the macro do?</h3>
 <p>The <code>@bind</code> macro does not actually contain the interactivity mechanism, this is built into Pluto itself. Still, it does two things: it assigns a <em>default value</em> to the variable &#40;<code>missing</code> in most cases&#41;, and it wraps the second argument in a <code>PlutoRunner.Bond</code> object.</p>
 <p>For example, <em>expanding</em> the <code>@bind</code> macro turns this expression:</p>
 <pre><code class="language-julia">@bind x Slider&#40;5:15&#41;</code></pre>
@@ -2305,18 +2322,40 @@ end</code></pre>
 <p>Declaring a default value using <code>AbstractPlutoDingetjes</code> is <strong>not necessary</strong>, as shown by the earlier examples in this notebook, but the default value will be used for <code>x</code> if the <code>notebook.jl</code> file is <em>run as a plain julia file</em>, without Pluto&#39;s interactivity.</p>
 <p>You don&#39;t need to worry about this if you are just getting started with Pluto and interactive elements, but more advanced users should take a look at <a href="https://github.com/JuliaPluto/AbstractPlutoDingetjes.jl"><code>AbstractPlutoDingetjes.jl</code></a>.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ced18648-7eb2-11ea-2052-07795685f0da"><div class="markdown"><h4 id="JavaScript?">JavaScript?</h4>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-ced18648-7eb2-11ea-2052-07795685f0da"><div class="markdown"><h4 id="JavaScript?">JavaScript?</h4>
 <p>Yes&#33; We are using <code>Generator.input</code> from <a href="https://github.com/observablehq/stdlib#Generators_input"><code>observablehq/stdlib</code></a> to create a JS <em>Generator</em> &#40;kind of like an Observable&#41; that listens to <code>onchange</code>, <code>onclick</code> or <code>oninput</code> events, <a href="https://github.com/observablehq/stdlib#Generators_input">depending on the element type</a>.</p>
 <p>This makes it super easy to create nice HTML/JS-based interaction elements - a package creator simply has to write a <code>show</code> method for MIME type <code>text/html</code> that creates a DOM object that triggers the <code>input</code> event. In other words, <em>Pluto&#39;s <code>@bind</code> will behave exactly like <a href="https://observablehq.com/@observablehq/introduction-to-views"><code>viewof</code> in observablehq</a></em>.</p>
 <p><em>If you want to learn more about using Javascript in Pluto, check out the <a href="https://featured.plutojl.org/web/javascript">JavaScript sample notebook</a>&#33;</em></p>
 </div></pluto-output></div>
 </div>
-<script src="__PI_ASSETS_BASE__/Interactivity_with_HTML.islands/shim.js"></script>
-<script>
+<script id="snapshot-file-protocol-warning">
 (function () {
+  if (window.location.protocol !== "file:") return;
+  function showSnapshotFileWarning() {
+    if (document.getElementById("snapshot-file-protocol-warning-banner")) return;
+    var banner = document.createElement("div");
+    banner.id = "snapshot-file-protocol-warning-banner";
+    banner.setAttribute("role", "alert");
+    banner.style.cssText = "position:fixed;z-index:2147483647;left:16px;right:16px;top:16px;padding:16px 20px;border:2px solid #b45309;border-radius:12px;background:#fffbeb;color:#451a03;font:600 16px/1.45 system-ui,sans-serif;box-shadow:0 12px 35px #0003";
+    banner.textContent = "This directory-style Snapshot export was opened directly from disk, so the browser cannot load its neighboring WebAssembly assets. Export with single_file=true for one directly openable HTML file, or serve this export directory over HTTP.";
+    document.body.prepend(banner);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showSnapshotFileWarning, { once: true });
+  else showSnapshotFileWarning();
+})();
+</script><script data-therapy-rerun="blocking" src="__PI_ASSETS_BASE__/Interactivity_with_HTML.islands/shim.js"></script>
+<script data-therapy-rerun>
+(function () {
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+  }, { once: true, signal: lifecycle.signal });
   function collectBonds() {
     const vals = {};
-    document.querySelectorAll("bond[def]").forEach(function (b) {
+    root.querySelectorAll("bond[def]").forEach(function (b) {
       const inputs = Array.from(b.querySelectorAll("input,select,textarea"));
       const valueInputs = inputs.filter(function (inp) {
         return inp.type !== "submit" && inp.type !== "reset";
@@ -2361,59 +2400,161 @@ end</code></pre>
     return vals;
   }
   async function rerender() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
     if (window.__pi_renderAll) { try { await window.__pi_renderAll(collectBonds()); } catch (e) { console.warn(e); } }
   }
   document.addEventListener("input", function (e) {
-    if (e.target.closest && e.target.closest("bond[def]")) rerender();
-  }, true);
+    var bond = e.target.closest && e.target.closest("bond[def]");
+    if (bond && root.contains(bond)) rerender();
+  }, { capture: true, signal: lifecycle.signal });
   // Pluto's Button dispatches a non-bubbling `input` event on its wrapper and
   // stops the click at the button. Capture the click, then rerender after the
   // widget's target-phase handler increments the wrapper's numeric value.
   document.addEventListener("click", function (e) {
-    if (e.target.closest && e.target.closest('bond[def] input[type="button"]'))
+    var button = e.target.closest && e.target.closest('bond[def] input[type="button"]');
+    if (button && root.contains(button))
       setTimeout(rerender, 0);
-  }, true);
-  (function wait() { window.__pi_renderAll ? rerender() : setTimeout(wait, 50); })();
+  }, { capture: true, signal: lifecycle.signal });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    window.__pi_renderAll ? rerender() : (waitTimer = setTimeout(wait, 50));
+  })();
 })();
 </script>
 
-<script>
+<script data-therapy-rerun>
 (function () {
-  function render(root) { (root || document).querySelectorAll(".tex").forEach(function (s) {
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  let observer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+    if (observer) observer.disconnect();
+  }, { once: true, signal: lifecycle.signal });
+  function render() { root.querySelectorAll(".tex").forEach(function (s) {
     if (s.dataset.r) return;
     var t = s.textContent.trim();
     var disp = t.indexOf("$$") === 0;
     t = t.replace(/^\$\$?/, "").replace(/\$\$?$/, "");
     try { katex.render(t, s, { displayMode: disp, throwOnError: false }); s.dataset.r = "1"; } catch (e) {}
   }); }
-  (function wait() { window.katex ? render() : setTimeout(wait, 80); })();
-  new MutationObserver(function () { window.katex && render(); }).observe(document.body, { childList: true, subtree: true });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    window.katex ? render() : (waitTimer = setTimeout(wait, 80));
+  })();
+  observer = new MutationObserver(function () { window.katex && render(); });
+  observer.observe(root, { childList: true, subtree: true });
 })();
 </script>
 
-<script type="module">
-import { parser } from "https://esm.sh/@plutojl/lezer-julia@1.2.0";
-import { highlightTree, classHighlighter } from "https://esm.sh/@lezer/highlight@1.2.3";
-const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function hl(code) {
-  const tree = parser.parse(code); let out = "", pos = 0;
+<script data-therapy-rerun>
+(function () {
+  const script = document.currentScript;
+  const root = (script && script.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+  }, { once: true, signal: lifecycle.signal });
+  Promise.all([
+    import("https://esm.sh/@plutojl/lezer-julia@1.2.0?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3"),
+    import("https://esm.sh/@lezer/highlight@1.2.3?deps=@lezer/common@1.5.2"),
+    import("https://esm.sh/@lezer/common@1.5.2")
+  ]).then(function (modules) {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    const parser = modules[0].parser;
+    const highlightTree = modules[1].highlightTree;
+    const classHighlighter = modules[1].classHighlighter;
+    const parseMixed = modules[2].parseMixed;
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Pluto's editor uses parseMixed so a Julia tagged/call string can be parsed by
+// the language it contains. Keep that proven AST/range approach here: HTML tags,
+// <script> JavaScript, and <style> CSS are highlighted without ever executing the
+// source. Plain triple strings remain Julia strings.
+    function htmlTag(node, read) {
+  if (node.name !== "NsStringLiteral" && node.name !== "StringLiteral") return "";
+  if (node.name === "NsStringLiteral" && node.firstChild)
+    return read(node.firstChild.from, node.firstChild.to);
+  const args = node.parent;
+  const owner = args && args.name === "Arguments" ? args.parent : null;
+  if (owner && owner.name === "CallExpression" && owner.firstChild)
+    return read(owner.firstChild.from, owner.firstChild.to);
+  if (owner && owner.name === "MacrocallExpression") {
+    const macro = owner.getChild("MacroIdentifier");
+    if (macro) return read(macro.from, macro.to);
+  }
+  return "";
+    }
+    const isHtmlTag = tag => tag === "html" || tag === "@htl" || tag === "HTML" || tag === "Base.HTML";
+    function containsEmbeddedHtml(tree, code) {
+  const cursor = tree.cursor();
+  do {
+    if (isHtmlTag(htmlTag(cursor.node, (from, to) => code.slice(from, to)))) return true;
+  } while (cursor.next());
+  return false;
+    }
+    let mixedParserPromise;
+    function loadMixedParser() {
+  return mixedParserPromise ||= import("https://esm.sh/@codemirror/lang-html@6.4.11?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3").then(({ htmlLanguage }) =>
+    parser.configure({ wrap: parseMixed((cursor, input) => {
+  const node = cursor.node;
+  const tag = htmlTag(node, (from, to) => input.read(from, to));
+  if (!isHtmlTag(tag)) return null;
+  const firstDelimiter = node.getChild('"'.repeat(3)) || node.getChild('"');
+  const lastDelimiter = node.lastChild;
+  if (!firstDelimiter || !lastDelimiter) return null;
+  const from = firstDelimiter.to, to = Math.min(lastDelimiter.from, input.length);
+  if (from >= to) return null;
+  const overlay = [];
+  let start = from;
+  if (node.firstChild) {
+    const child = node.firstChild.cursor();
+    do {
+      if (start < child.from) overlay.push({ from: start, to: child.from });
+      start = child.to;
+    } while (child.nextSibling());
+  }
+  if (start < to) overlay.push({ from: start, to });
+  return { parser: htmlLanguage.parser, overlay };
+    }) })
+  );
+    }
+    async function hl(code) {
+  const juliaTree = parser.parse(code);
+  const tree = containsEmbeddedHtml(juliaTree, code) ? (await loadMixedParser()).parse(code) : juliaTree;
+  let out = "", pos = 0;
   highlightTree(tree, classHighlighter, (from, to, cls) => {
     if (from > pos) out += esc(code.slice(pos, from));
     out += '<span class="' + cls + '">' + esc(code.slice(from, to)) + '</span>'; pos = to;
   });
   out += esc(code.slice(pos)); return out;
-}
-document.querySelectorAll("code.pl-jl").forEach(el => {
-  try { el.innerHTML = hl(el.textContent); } catch (e) { console.warn("pl-hl", e); }
-});
+    }
+    root.querySelectorAll("code.pl-jl:not([data-snapshot-highlighted])").forEach(async el => {
+      if (lifecycle.signal.aborted || !el.isConnected) return;
+      try {
+        el.innerHTML = await hl(el.textContent);
+        if (!lifecycle.signal.aborted && el.isConnected) el.dataset.snapshotHighlighted = "1";
+      } catch (e) { if (!lifecycle.signal.aborted) console.warn("pl-hl", e); }
+    });
+  }).catch(function (e) {
+    if (!lifecycle.signal.aborted) console.warn("pl-hl", e);
+  });
+})();
 </script>
 
-<script>
+<script data-therapy-rerun>
+(function () {
+const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+const lifecycle = new AbortController();
+window.addEventListener("therapy:router:before-swap", function () { lifecycle.abort(); },
+  { once: true, signal: lifecycle.signal });
 document.addEventListener("click", function (e) {
   if (!e.target.closest) return;
   var pre = e.target.closest("pluto-tree > pluto-tree-prefix");
-  if (pre && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
-});
+  if (pre && root.contains(pre) && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
+}, { signal: lifecycle.signal });
+})();
 </script>
 
 </div>

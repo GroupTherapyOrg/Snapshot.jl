@@ -170,6 +170,23 @@ input[type=range]{accent-color:var(--color-primary);width:15rem;vertical-align:m
 select,input[type=number]{accent-color:var(--color-primary)}
 bond{display:inline-block}
 a{color:var(--color-primary)}
+/* Tailwind's preflight deliberately removes native control chrome. Restore a clear,
+   theme-aware affordance for raw HTML controls whose authors did not claim styling
+   ownership with a class, inline style, or data-snapshot-unstyled. Pluto commonly
+   places HTML-literal controls below transparent <div> / <bond> wrappers, so this is
+   intentionally descendant-scoped rather than direct-child-scoped. The final :not()
+   prevents the fallback from crossing into an authored component wrapper. */
+:where(pluto-output[data-mime="text/html"]) :where(button,input:not([type]),input[type="button"],input[type="submit"],input[type="reset"],input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  box-sizing:border-box;font:inherit;color:var(--color-base-content);background:var(--color-base-100);border:1px solid var(--color-base-300);border-radius:var(--radius-field,.5rem)
+}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  display:inline-flex;align-items:center;justify-content:center;min-height:2.5rem;padding:.55rem .9rem;font-weight:600;line-height:1.2;cursor:pointer;background:var(--color-primary);color:var(--color-primary-content);border-color:var(--color-primary)
+}
+:where(pluto-output[data-mime="text/html"]) :where(input:not([type]),input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){min-height:2.5rem;padding:.45rem .65rem}
+:where(pluto-output[data-mime="text/html"]) :where(input[type="checkbox"],input[type="radio"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){accent-color:var(--color-primary)}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):hover:not(:disabled){background:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content));border-color:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content))}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):disabled{opacity:.5;cursor:not-allowed}
 /* floating DaisyUI theme picker (test control): swaps <html data-theme>; because the
    ported Pluto output CSS reads DaisyUI --color-* tokens, ONE swap restyles every cell */
 .snap-theme-picker{position:fixed;top:.75rem;left:.75rem;z-index:50;display:flex;align-items:center;gap:.4rem;background:var(--color-base-200);color:var(--color-base-content);border:1px solid var(--color-base-300);border-radius:.6rem;padding:.35rem .55rem;box-shadow:0 1px 4px rgba(0,0,0,.14);font-size:.8rem;line-height:1}
@@ -1993,16 +2010,16 @@ a:visited {
 <div class="snap-cells">
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">using PlutoUI, PlutoTeachingTools, PlutoImageCoordinatePicker, WasmMakie</code></pre></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">using ImageShow, ImageIO, Colors</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-98bca732-c2c6-4a79-b57b-f3d10a7d5845"><div class="markdown"><h1 id="Fractals:-A-Mathematical-Concept">Fractals: A Mathematical Concept</h1>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-98bca732-c2c6-4a79-b57b-f3d10a7d5845"><div class="markdown"><h1 id="Fractals:-A-Mathematical-Concept">Fractals: A Mathematical Concept</h1>
 <p>Hey there 👋 Do you remember the first time you ever saw a snowflake? ❄️ </p>
 <p>Did you also know that if you zoom into a snowflake, you will see the same shape over and over again, no matter how deep you zoom in.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-60ee1932-63c1-45c4-a9a1-a9822a19f925"><div class="markdown"><p><img src="https://i.giphy.com/media/v1.Y2lkPTc5MGI3NjExdW1vNndjMXdrZjR2cjc3bm9yMnYxOTN1MjliZThkYXlxaGNsbzJyaiZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/EMJXuqkTkMmDp0c5Xc/giphy-downsized-large.gif" alt="" /></p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-60ee1932-63c1-45c4-a9a1-a9822a19f925"><div class="markdown"><p><img src="https://i.giphy.com/media/v1.Y2lkPTc5MGI3NjExdW1vNndjMXdrZjR2cjc3bm9yMnYxOTN1MjliZThkYXlxaGNsbzJyaiZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/EMJXuqkTkMmDp0c5Xc/giphy-downsized-large.gif" alt="" /></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-859fe2ac-4e1b-4d83-9bad-22042ed46d29"><div class="markdown"><p>Turns out, many objects have this same property, where they can be split into parts and each tiny part is a copy of the whole. We call them <strong>Fractals</strong>.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-859fe2ac-4e1b-4d83-9bad-22042ed46d29"><div class="markdown"><p>Turns out, many objects have this same property, where they can be split into parts and each tiny part is a copy of the whole. We call them <strong>Fractals</strong>.</p>
 <p>Pretty cool, right? But what&#39;s even more cool is that fractals can be defined mathematically following a super simple formula&#33; One famous such set of fractals is called the <strong>Julia Set</strong> </p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-903617e4-e5c6-4a16-9f0f-586cdb803f3c"><style>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-903617e4-e5c6-4a16-9f0f-586cdb803f3c"><style>
  @media (min-width: calc(700px + 30px + 300px)) {
     aside.plutoui-aside-wrapper {
             position: absolute;
@@ -2022,16 +2039,16 @@ a:visited {
  	</div>
  </aside>
  </pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-3ca5960c-2352-41f5-ac89-e58e3a5dd1c9"><div class="markdown"><h3 id="A-Fun-Sequence-to-Work-With">A Fun Sequence to Work With</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-3ca5960c-2352-41f5-ac89-e58e3a5dd1c9"><div class="markdown"><h3 id="A-Fun-Sequence-to-Work-With">A Fun Sequence to Work With</h3>
 <p>Before we get to the fractals, there are a few things we want to talk about. </p>
 <p>So, in math, instead of dealing with numbers in a list, we can define a formula that looks like this:</p>
 <p class="tex">$$z_&#123;n&#43;1&#125; &#61; z_n^2 &#43; 1$$</p>
 <p>This is called a <strong>sequence</strong>. Let&#39;s see how it works 😁</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-59620b66-798a-4723-b14b-596a355462bc"><div class="markdown"><h4 id="Calculating-numbers">Calculating numbers</h4>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-59620b66-798a-4723-b14b-596a355462bc"><div class="markdown"><h4 id="Calculating-numbers">Calculating numbers</h4>
 <p>Step 1: choose an initial value <span class="tex">$z_0$</span> :</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-1dfe4357-af4d-4db4-9a10-05219737041a"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>z0&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="z0" unique_id="fkggcbsxaqaf"><input type='range' min='1' max='21' value='12'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-1dfe4357-af4d-4db4-9a10-05219737041a"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>z0&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="z0" unique_id="ixcijzetmgzo"><input type='range' min='1' max='21' value='12'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2056,19 +2073,19 @@ a:visited {
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>1</output></bond></label></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9469dd0d-efb2-49a5-83f4-a6da7290af20"><div class="markdown"><p>Now, we can calculate <span class="tex">$z_1$</span>, and <span class="tex">$z_2$</span>, and so on:</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9469dd0d-efb2-49a5-83f4-a6da7290af20"><div class="markdown"><p>Now, we can calculate <span class="tex">$z_1$</span>, and <span class="tex">$z_2$</span>, and so on:</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-2e7f10f3-eb4d-40e0-ae48-c0b4563b99c4">2</pluto-output><pre class="pl-code"><code class="pl-jl">z1 = z0^2 + 1</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-cf1f1d8a-c462-47b1-9e17-ea88357570aa">5</pluto-output><pre class="pl-code"><code class="pl-jl">z2 = z1^2 + 1</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-b2a95d75-a254-4918-96d2-7ec5c2a60d8a">26</pluto-output><pre class="pl-code"><code class="pl-jl">z3 = z2^2 + 1</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d81173b4-8847-4c17-9a30-5e20c6f313dd">677</pluto-output><pre class="pl-code"><code class="pl-jl">z4 = z3^2 + 1</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-0c2b4fda-8c84-400c-abaf-5dcbc43169a3"><div class="markdown"><p>And so on ..</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-2e7f10f3-eb4d-40e0-ae48-c0b4563b99c4">2</pluto-output><pre class="pl-code"><code class="pl-jl">z1 = z0^2 + 1</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-cf1f1d8a-c462-47b1-9e17-ea88357570aa">5</pluto-output><pre class="pl-code"><code class="pl-jl">z2 = z1^2 + 1</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-b2a95d75-a254-4918-96d2-7ec5c2a60d8a">26</pluto-output><pre class="pl-code"><code class="pl-jl">z3 = z2^2 + 1</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-d81173b4-8847-4c17-9a30-5e20c6f313dd">677</pluto-output><pre class="pl-code"><code class="pl-jl">z4 = z3^2 + 1</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-0c2b4fda-8c84-400c-abaf-5dcbc43169a3"><div class="markdown"><p>And so on ..</p>
 <p>Basically we calculate the next value by using the <strong>same function</strong> applied to the last value.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-6c49089e-9b7c-47ff-adcb-62ca2af3acdd"><div class="markdown"><div class="admonition danger"><p class="admonition-title">Fun Julia Alert!</p><p>Now check out this piece of cool Julia code. Can you guess what it does?</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-6c49089e-9b7c-47ff-adcb-62ca2af3acdd"><div class="markdown"><div class="admonition danger"><p class="admonition-title">Fun Julia Alert!</p><p>Now check out this piece of cool Julia code. Can you guess what it does?</p>
 </div>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-3f8e294c-ddeb-4509-b5d5-4e86284dfd34"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>n&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="n" unique_id="afmbciakdqer"><input type='range' min='1' max='10' value='5'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-3f8e294c-ddeb-4509-b5d5-4e86284dfd34"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>n&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="n" unique_id="nloaaxvjtuwv"><input type='range' min='1' max='10' value='5'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2101,15 +2118,15 @@ a:visited {
 	end
 	return z
 end;</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-4135244d-fb5a-4e8d-ad4b-c4046781b70c">458330</pluto-output><pre class="pl-code"><code class="pl-jl">zₙ = Fⁿ(z0, n)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-57819281-a466-4f6c-af96-ffe512594270"><div class="markdown"><blockquote>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-4135244d-fb5a-4e8d-ad4b-c4046781b70c">458330</pluto-output><pre class="pl-code"><code class="pl-jl">zₙ = Fⁿ(z0, n)</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-57819281-a466-4f6c-af96-ffe512594270"><div class="markdown"><blockquote>
 <p><strong>💡 Did you guess what the code does?</strong></p>
 <p><strong>Tip:</strong> Move both the <span class="tex">$n$</span> <strong>and</strong> the <span class="tex">$z_0$</span> sliders around if you need help&#33;</p>
 </blockquote>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-dc9a7c58-0911-42ce-a985-c414ed5bba22"><div class="markdown"><p><bond def="show_answer" unique_id="esptcjmzesvs"><input type="checkbox"></bond> Show answer</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-dc9a7c58-0911-42ce-a985-c414ed5bba22"><div class="markdown"><p><bond def="show_answer" unique_id="pbydpjadoiwh"><input type="checkbox"></bond> Show answer</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-75a7a805-508b-4977-a667-0369421f7433"><div class="markdown"><h3 id="The-Sequence">The Sequence</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-75a7a805-508b-4977-a667-0369421f7433"><div class="markdown"><h3 id="The-Sequence">The Sequence</h3>
 <p>Now let&#39;s put it together&#33; </p>
 <p>This code generate the whole sequence up to our chosen n and saves it in a list. If you&#39;re interested in how to use Julia methods to write compact code, check it out&#33; </p>
 <p>But no worries if you don&#39;t understand it, it&#39;s not necessary for the rest.</p>
@@ -2124,9 +2141,9 @@ end;</code></pre></div>
 	end
 	return series
 end;</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-a3bce920-0be0-49cd-b639-4042a71b0001"><div class="markdown"><p>Change the initial value and n and observe how the series changes&#33;</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-a3bce920-0be0-49cd-b639-4042a71b0001"><div class="markdown"><p>Change the initial value and n and observe how the series changes&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-066c0e7b-f127-40e9-af96-a0d03b559043"><div class="markdown"><p><span class="tex">$z_0 &#61;$</span> <bond def="initial_value" unique_id="jhxdihgliqfx"><input type='range' min='1' max='21' value='1'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-066c0e7b-f127-40e9-af96-a0d03b559043"><div class="markdown"><p><span class="tex">$z_0 &#61;$</span> <bond def="initial_value" unique_id="hqwdphrezhfm"><input type='range' min='1' max='21' value='1'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2151,7 +2168,7 @@ end;</code></pre></div>
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>-10</output></bond></p>
-<p><span class="tex">$n &#61;$</span> <bond def="max_n" unique_id="qmadpevchnxb"><input type='range' min='1' max='20' value='1'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<p><span class="tex">$n &#61;$</span> <bond def="max_n" unique_id="awmhlyqfykac"><input type='range' min='1' max='20' value='1'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2177,13 +2194,13 @@ end;</code></pre></div>
     					transform: translateY(-4px);
     					display: inline-block;'>1</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ee4df211-020e-43d4-a41d-513fbd6f31b7"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>-10</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl">sequence = create_sequence(initial_value, max_n)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d242a89b-8a02-42fd-bb14-92a31b50413e"><div class="markdown"><p><em>👆 Click on the sequence to see all entries.</em></p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.tree+object" id="out-ee4df211-020e-43d4-a41d-513fbd6f31b7"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>-10</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl">sequence = create_sequence(initial_value, max_n)</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-d242a89b-8a02-42fd-bb14-92a31b50413e"><div class="markdown"><p><em>👆 Click on the sequence to see all entries.</em></p>
 <div class="admonition info"><p class="admonition-title">Divergence!</p><p>What happens when we keep doing this for a long time?</p>
 <p>For most initial values, our numbers are always increasing and getting bigger and bigger, so they&#39;re going to infinity. We say the series <strong>diverges</strong>.</p>
 </div>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-27591565-2676-4630-b6c1-ced4530086f8"><style>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-27591565-2676-4630-b6c1-ced4530086f8"><style>
  @media (min-width: calc(700px + 30px + 300px)) {
     aside.plutoui-aside-wrapper {
             position: absolute;
@@ -2205,15 +2222,15 @@ end;</code></pre></div>
  	</div>
  </aside>
  </pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-bfdf2bf9-775f-4621-a57c-8ee2dfec0a39"><div class="markdown"><h3 id="Fun-Functions-for-a-Fun-Sequence">Fun Functions for a Fun Sequence</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-bfdf2bf9-775f-4621-a57c-8ee2dfec0a39"><div class="markdown"><h3 id="Fun-Functions-for-a-Fun-Sequence">Fun Functions for a Fun Sequence</h3>
 <p>Now that you &#40;hopefully&#41; got the gist of that. Let&#39;s make it a bit more complicated. </p>
 <p>Remember how we chose the formula <span class="tex">$z_&#123;n&#43;1&#125; &#61; z_n^2 &#43; 1$</span> before? Well, we can do this in a more general way as <span class="tex">$z_&#123;n&#43;1&#125; &#61; z_n^2 &#43; C$</span>. Before, we had <strong>C &#61; 1</strong>.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-cfa4842a-0b3f-4ad3-8c0f-6364ca8313d8">-1</pluto-output><pre class="pl-code"><code class="pl-jl">C = -1</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9c4c6455-b21c-4e9c-aaf6-ce6486cf4be2"><div class="markdown"><p>Let&#39;s define our function again in a more general setting</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-cfa4842a-0b3f-4ad3-8c0f-6364ca8313d8">-1</pluto-output><pre class="pl-code"><code class="pl-jl">C = -1</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9c4c6455-b21c-4e9c-aaf6-ce6486cf4be2"><div class="markdown"><p>Let&#39;s define our function again in a more general setting</p>
 </div></pluto-output></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">Fc(z, c) = z^2 + c;</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-7f0c6b02-ff50-4dca-8690-79b6d93e5e41"><div class="markdown"><p>Now let&#39;s use our code from above again with our new function this time. </p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-7f0c6b02-ff50-4dca-8690-79b6d93e5e41"><div class="markdown"><p>Now let&#39;s use our code from above again with our new function this time. </p>
 </div></pluto-output></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">function create_sequence_with_c(C, initial_value, max_n)
 	# Same idea as before, but now our function also uses the constant C
@@ -2225,7 +2242,7 @@ end;</code></pre></div>
 	end
 	return series
 end;</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-bc4a4421-f543-4bfc-8214-3d97468f89e7"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>initial_value_with_c&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="initial_value_with_c" unique_id="mfnacglmgmmi"><input type='range' min='1' max='21' value='12'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-bc4a4421-f543-4bfc-8214-3d97468f89e7"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>initial_value_with_c&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="initial_value_with_c" unique_id="avsuoqmnscvm"><input type='range' min='1' max='21' value='12'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2250,23 +2267,23 @@ end;</code></pre></div>
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>1</output></bond></label></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-c12abce1-6109-4274-b260-835b5e1659df"><div class="markdown"><p>Try setting <strong>C &#61; -1</strong>. What happens to our <code>C_sequence</code> &#40;if you chance nothing else&#41;?</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-c12abce1-6109-4274-b260-835b5e1659df"><div class="markdown"><p>Try setting <strong>C &#61; -1</strong>. What happens to our <code>C_sequence</code> &#40;if you chance nothing else&#41;?</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ae6b02ce-180e-487b-9a25-2be9c6092293"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>1</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl">C_sequence = create_sequence_with_c(C, initial_value_with_c, max_n)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-b99f5d32-d017-4722-9226-13345cad6a2b"><div class="markdown"><p>If you noticed that we get a completely new sequence, that&#39;s correct&#33;</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.tree+object" id="out-ae6b02ce-180e-487b-9a25-2be9c6092293"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>1</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl">C_sequence = create_sequence_with_c(C, initial_value_with_c, max_n)</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b99f5d32-d017-4722-9226-13345cad6a2b"><div class="markdown"><p>If you noticed that we get a completely new sequence, that&#39;s correct&#33;</p>
 <p>But, how about if we set <strong>initial_value_with_c &#61; 1</strong>. What happens? Do you notice anything special about this sequence?</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-221742a5-146e-4d7d-8d50-0f7bd5a30cb5"><div class="markdown"><blockquote>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-221742a5-146e-4d7d-8d50-0f7bd5a30cb5"><div class="markdown"><blockquote>
 <p><strong>✅ Answer</strong></p>
 <p>In this case, the series <strong>doesn&#39;t</strong> go to infinity but moves back and forth between 0 and -1, and so it doesn&#39;t <em>diverge</em>. It oscillates.</p>
 <p>PS: The same thing happens if initial_value_with_c &#61; 0</p>
 </blockquote>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f47f2b4a-93e2-40ec-8123-73d004e9465d"><div class="markdown"><p>Now, to make things more fun, let&#39;s try more values of C and see if the same thing happens again. </p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-f47f2b4a-93e2-40ec-8123-73d004e9465d"><div class="markdown"><p>Now, to make things more fun, let&#39;s try more values of C and see if the same thing happens again. </p>
 <p>To make it even more fun, let&#39;s make C a complex number&#33;</p>
 <p>If you don&#39;t know about complex numbers, that&#39;s okay. For now, we can think of C as a <strong>2D point</strong>.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-c2b6b207-a485-48b8-8aff-c87cc6563555"><style>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-c2b6b207-a485-48b8-8aff-c87cc6563555"><style>
  @media (min-width: calc(700px + 30px + 300px)) {
     aside.plutoui-aside-wrapper {
             position: absolute;
@@ -2286,9 +2303,9 @@ end;</code></pre></div>
  	</div>
  </aside>
  </pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-c83c1af8-5f41-428d-b554-e3679fdbdf54"><div class="markdown"><p><strong>👇 Click anywhere to chose a point&#33;</strong></p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-c83c1af8-5f41-428d-b554-e3679fdbdf54"><div class="markdown"><p><strong>👇 Click anywhere to chose a point&#33;</strong></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-7d05121b-1932-4018-ba1a-fdfecaefa54a"><bond def="c" unique_id="kbmxwvjrsiir"><script id="hello">(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-7d05121b-1932-4018-ba1a-fdfecaefa54a"><bond def="c" unique_id="chybrciopirj"><script data-therapy-rerun id="hello">(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 
 		const wrapper = this ?? html`
@@ -2305,7 +2322,7 @@ end;</code></pre></div>
 		img.style.cssText = ""
 
 		const img_url = undefined
-		const img_data = /* See the documentation for AbstractPlutoDingetjes.Display.published_to_js */ getPublishedObject("097a4296-8152-11f1-959a-834ca6c2f0e1/7f7b1bd4ee3e5c5b")
+		const img_data = /* See the documentation for AbstractPlutoDingetjes.Display.published_to_js */ getPublishedObject("b0b19bd8-eeba-11f1-a164-ed0088a793d5/dca105e1fbfc6e5d")
 		const mime = "image/svg+xml"
 
 		const pointer_url = "data:image/svg+xml;base64,PHN2Zwp3aWR0aD0iMjAiCmhlaWdodD0iMjAiCiAgdmlld0JveD0iMCAwIDIwIDIwIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgPGNpcmNsZSBmaWxsPSJ3aGl0ZSIgc3Ryb2tlPSJibGFjayIgY3g9IjEwIiBjeT0iMTAiIHI9IjgiIHN0cm9rZS13aWR0aD0iNCIgLz4KCjwvc3ZnPgoK"
@@ -2547,11 +2564,11 @@ end;</code></pre></div>
 			}
 		}
 		</style></bond></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9155d298-7758-4715-913f-9624c22450bb">0.9 + 0.4im</pluto-output><pre class="pl-code"><code class="pl-jl">c</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-db2a3f19-a755-4863-9b38-2f1d4e235dd2"><div class="markdown"><p>Again, starting from a fixed initial value, let&#39;s watch the <strong>size</strong> of each term in the sequence. See how it changes completely for even very similar <code>c</code> values? Pretty cool right&#33;</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-9155d298-7758-4715-913f-9624c22450bb">0.9 + 0.4im</pluto-output><pre class="pl-code"><code class="pl-jl">c</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-db2a3f19-a755-4863-9b38-2f1d4e235dd2"><div class="markdown"><p>Again, starting from a fixed initial value, let&#39;s watch the <strong>size</strong> of each term in the sequence. See how it changes completely for even very similar <code>c</code> values? Pretty cool right&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-87eb68ff-5af9-4748-bbc9-95d192b53e70">1.0 + 0.0im</pluto-output><pre class="pl-code"><code class="pl-jl">new_initial_value = 1.0 + 0.0im</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-78da1442-19df-464f-8099-407b50d99303"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>1</p-v></p-r><p-r><p-k>2</p-k><p-v>2</p-v></p-r><p-r><p-k>3</p-k><p-v>5</p-v></p-r><p-r><p-k>4</p-k><p-v>24</p-v></p-r><p-r><p-k>5</p-k><p-v>553</p-v></p-r><p-r><p-k>6</p-k><p-v>306105</p-v></p-r><p-r><p-k>7</p-k><p-v>1000000</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl">new_sequence = let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-87eb68ff-5af9-4748-bbc9-95d192b53e70">1.0 + 0.0im</pluto-output><pre class="pl-code"><code class="pl-jl">new_initial_value = 1.0 + 0.0im</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.tree+object" id="out-78da1442-19df-464f-8099-407b50d99303"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>1</p-v></p-r><p-r><p-k>2</p-k><p-v>2</p-v></p-r><p-r><p-k>3</p-k><p-v>5</p-v></p-r><p-r><p-k>4</p-k><p-v>24</p-v></p-r><p-r><p-k>5</p-k><p-v>553</p-v></p-r><p-r><p-k>6</p-k><p-v>306105</p-v></p-r><p-r><p-k>7</p-k><p-v>1000000</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl">new_sequence = let
 	# Track the SIZE (magnitude) of each term — that's exactly what tells us
 	# whether the sequence stays small (converges) or blows up (diverges).
 	# We cap huge values so the list stays readable: a value of 1000000 means
@@ -2566,12 +2583,12 @@ end;</code></pre></div>
 	end
 	sizes
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-1936a375-5b07-4c93-8e72-01c5370a021e"><div class="markdown"><p><em>👆 Click on the sequence to see all entries.</em></p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-1936a375-5b07-4c93-8e72-01c5370a021e"><div class="markdown"><p><em>👆 Click on the sequence to see all entries.</em></p>
 <h4 id="Convergence?">Convergence?</h4>
 <p>Let&#39;s look at the size of the <strong>last term</strong>. Is it a small number &#40;convergence&#41;, or something very large or <code>NaN</code> &#40;divergence&#41;?</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-4693d328-0907-4d62-b8e4-dcccff803b59">1000000</pluto-output><pre class="pl-code"><code class="pl-jl">last(new_sequence)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-a979f1ad-8a2e-4687-ac64-3b7ac4eb1995"><style>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-4693d328-0907-4d62-b8e4-dcccff803b59">1000000</pluto-output><pre class="pl-code"><code class="pl-jl">last(new_sequence)</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-a979f1ad-8a2e-4687-ac64-3b7ac4eb1995"><style>
  @media (min-width: calc(700px + 30px + 300px)) {
     aside.plutoui-aside-wrapper {
             position: absolute;
@@ -2592,15 +2609,15 @@ end</code></pre></div>
  	</div>
  </aside>
  </pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-6827d3fd-91e2-49b2-b215-082fe0573723"><div class="markdown"><h3 id="One-last-thing">One last thing</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-6827d3fd-91e2-49b2-b215-082fe0573723"><div class="markdown"><h3 id="One-last-thing">One last thing</h3>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-119d2282-5d2e-494f-96cb-82e9c4f0bb92"><div class="markdown"><p>Choose 2 of your favorite colors &#40;ideally they should match each other 😉&#41;:</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-119d2282-5d2e-494f-96cb-82e9c4f0bb92"><div class="markdown"><p>Choose 2 of your favorite colors &#40;ideally they should match each other 😉&#41;:</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-bad211bc-220c-43dd-ade6-7b63f980f524">Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "display: flex; flex-direction: row;"), :tag =&gt; "div", :children =&gt; Any[(Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "flex: 0 1 49.0%;"), :tag =&gt; "div", :children =&gt; Any[("&lt;div class=\"markdown\"&gt;&lt;p&gt;First color:&lt;/p&gt;\n&lt;bond def=\"color1\" unique_id=\"ierjmmhjvnpg\"&gt;&lt;select&gt;&lt;option value='puiselect-1'&gt;gold&lt;/option&gt;&lt;option value='puiselect-2'&gt;teal&lt;/option&gt;&lt;option value='puiselect-3'&gt;crimson&lt;/option&gt;&lt;option value='puiselect-4'&gt;navy&lt;/option&gt;&lt;option value='puiselect-5'&gt;magenta&lt;/option&gt;&lt;/select&gt;&lt;/bond&gt;\n&lt;/div&gt;", MIME type text/html)]), MIME type application/vnd.pluto.reactdomelement+object), (Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "flex: 0 0 2%;"), :tag =&gt; "div", :children =&gt; Any[]), MIME type application/vnd.pluto.reactdomelement+object), (Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "flex: 0 1 49.0%;"), :tag =&gt; "div", :children =&gt; Any[("&lt;div class=\"markdown\"&gt;&lt;p&gt;Second color:&lt;/p&gt;\n&lt;bond def=\"color2\" unique_id=\"htqtgactwmoe\"&gt;&lt;select&gt;&lt;option value='puiselect-1'&gt;green&lt;/option&gt;&lt;option value='puiselect-2'&gt;purple&lt;/option&gt;&lt;option value='puiselect-3'&gt;orange&lt;/option&gt;&lt;option value='puiselect-4'&gt;black&lt;/option&gt;&lt;option value='puiselect-5'&gt;blue&lt;/option&gt;&lt;/select&gt;&lt;/bond&gt;\n&lt;/div&gt;", MIME type text/html)]), MIME type application/vnd.pluto.reactdomelement+object)])</pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-98fbff5f-df70-4ee6-a2b3-7d56b6299140"><div class="markdown"><h2 id="Construct-Fractals">Construct Fractals</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.reactdomelement+object" id="out-bad211bc-220c-43dd-ade6-7b63f980f524">Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "display: flex; flex-direction: row;"), :tag =&gt; "div", :children =&gt; Any[(Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "flex: 0 1 49.0%;"), :tag =&gt; "div", :children =&gt; Any[("&lt;div class=\"markdown\"&gt;&lt;p&gt;First color:&lt;/p&gt;\n&lt;bond def=\"color1\" unique_id=\"ibgaophgdihh\"&gt;&lt;select&gt;&lt;option value='puiselect-1'&gt;gold&lt;/option&gt;&lt;option value='puiselect-2'&gt;teal&lt;/option&gt;&lt;option value='puiselect-3'&gt;crimson&lt;/option&gt;&lt;option value='puiselect-4'&gt;navy&lt;/option&gt;&lt;option value='puiselect-5'&gt;magenta&lt;/option&gt;&lt;/select&gt;&lt;/bond&gt;\n&lt;/div&gt;", MIME type text/html)]), MIME type application/vnd.pluto.reactdomelement+object), (Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "flex: 0 0 2%;"), :tag =&gt; "div", :children =&gt; Any[]), MIME type application/vnd.pluto.reactdomelement+object), (Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "flex: 0 1 49.0%;"), :tag =&gt; "div", :children =&gt; Any[("&lt;div class=\"markdown\"&gt;&lt;p&gt;Second color:&lt;/p&gt;\n&lt;bond def=\"color2\" unique_id=\"kxfvvxkcfvsi\"&gt;&lt;select&gt;&lt;option value='puiselect-1'&gt;green&lt;/option&gt;&lt;option value='puiselect-2'&gt;purple&lt;/option&gt;&lt;option value='puiselect-3'&gt;orange&lt;/option&gt;&lt;option value='puiselect-4'&gt;black&lt;/option&gt;&lt;option value='puiselect-5'&gt;blue&lt;/option&gt;&lt;/select&gt;&lt;/bond&gt;\n&lt;/div&gt;", MIME type text/html)]), MIME type application/vnd.pluto.reactdomelement+object)])</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-98fbff5f-df70-4ee6-a2b3-7d56b6299140"><div class="markdown"><h2 id="Construct-Fractals">Construct Fractals</h2>
 <p>Now we have everything we need to construct a fractal from the Julia set. </p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-3dc2f13d-0238-444d-b440-5e7e2df0618f"><div class="markdown"><p><strong>Recipe: Julia Set picture</strong></p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-3dc2f13d-0238-444d-b440-5e7e2df0618f"><div class="markdown"><p><strong>Recipe: Julia Set picture</strong></p>
 <ol>
 <li><p>Choose a complex number <span class="tex">$c$</span> <strong>&#40;on the left&#41;</strong>.</p>
 </li>
@@ -2618,9 +2635,9 @@ end</code></pre></div>
 </li>
 </ol>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9c83bdc9-8796-47cf-9a83-65dda43099bf"><div class="markdown"><p><strong>👇 Drag the sliders to choose the constant <span class="tex">$c &#61; c_x &#43; i\,c_y$</span>, zoom, and detail&#33;</strong></p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9c83bdc9-8796-47cf-9a83-65dda43099bf"><div class="markdown"><p><strong>👇 Drag the sliders to choose the constant <span class="tex">$c &#61; c_x &#43; i\,c_y$</span>, zoom, and detail&#33;</strong></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-454f51c5-c11d-405b-b3e2-7ef289aec7db"><div class="markdown"><p><span class="tex">$c_x &#61;$</span> <bond def="julia_cx" unique_id="oygoutdkrict"><input type='range' min='1' max='101' value='49'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-454f51c5-c11d-405b-b3e2-7ef289aec7db"><div class="markdown"><p><span class="tex">$c_x &#61;$</span> <bond def="julia_cx" unique_id="wuyphhkndywu"><input type='range' min='1' max='101' value='49'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2645,7 +2662,7 @@ end</code></pre></div>
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>-0.04</output></bond></p>
-<p><span class="tex">$c_y &#61;$</span> <bond def="julia_cy" unique_id="nwysatutkqhc"><input type='range' min='1' max='101' value='87'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<p><span class="tex">$c_y &#61;$</span> <bond def="julia_cy" unique_id="vujbiqwpistu"><input type='range' min='1' max='101' value='87'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2670,7 +2687,7 @@ end</code></pre></div>
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>0.72</output></bond></p>
-<p>zoom <bond def="julia_zoom" unique_id="mbtevczdhdfb"><input type='range' min='1' max='8' value='1'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<p>zoom <bond def="julia_zoom" unique_id="hndexyjpmhcf"><input type='range' min='1' max='8' value='1'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2694,7 +2711,7 @@ end</code></pre></div>
     					font-size: 15px;
     					margin-left: 3px;
     					transform: translateY(-4px);
-    					display: inline-block;'>1</output></bond> · detail <bond def="julia_iter" unique_id="lvujkdigfpys"><input type='range' min='1' max='23' value='11'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+    					display: inline-block;'>1</output></bond> · detail <bond def="julia_iter" unique_id="wvwmmxkkdcxd"><input type='range' min='1' max='23' value='11'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2720,12 +2737,12 @@ end</code></pre></div>
     					transform: translateY(-4px);
     					display: inline-block;'>60</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-8899561d-42e7-4397-a649-8800461c6649"></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-b1f0c1a2-7e44-4a0d-9f2e-1c0a5d6e3b71"><div class="markdown"><h2 id="Bonus:-the-Mandelbrot-set">Bonus: the Mandelbrot set</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-8899561d-42e7-4397-a649-8800461c6649"></pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b1f0c1a2-7e44-4a0d-9f2e-1c0a5d6e3b71"><div class="markdown"><h2 id="Bonus:-the-Mandelbrot-set">Bonus: the Mandelbrot set</h2>
 <p>The <strong>Julia set</strong> above fixes one constant <span class="tex">$c$</span> and sweeps the <em>starting</em> point <span class="tex">$z_0$</span> across the plane. The <strong>Mandelbrot set</strong> does the opposite: it starts every pixel at <span class="tex">$z_0 &#61; 0$</span> and uses the pixel&#39;s own coordinate as <span class="tex">$c$</span>. The result is the single most famous fractal in mathematics — and the same simple loop <span class="tex">$z \\leftarrow z^2 &#43; c$</span> draws it.</p>
 <p>Pan with the centre sliders and zoom in to find miniature copies of the whole shape hiding along its edge.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-c2a1b3d4-8f55-4b1e-a03f-2d1b6e7f4c82"><div class="markdown"><p>centre <span class="tex">$x$</span> <bond def="mb_cx" unique_id="mhrytdfpqedh"><input type='range' min='1' max='151' value='76'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-c2a1b3d4-8f55-4b1e-a03f-2d1b6e7f4c82"><div class="markdown"><p>centre <span class="tex">$x$</span> <bond def="mb_cx" unique_id="pgbmommbvtvm"><input type='range' min='1' max='151' value='76'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2750,7 +2767,7 @@ end</code></pre></div>
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>-0.5</output></bond></p>
-<p>centre <span class="tex">$y$</span> <bond def="mb_cy" unique_id="dfkfpfexbadk"><input type='range' min='1' max='126' value='63'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<p>centre <span class="tex">$y$</span> <bond def="mb_cy" unique_id="hkegjegysvdx"><input type='range' min='1' max='126' value='63'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2775,7 +2792,7 @@ end</code></pre></div>
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>-0.01</output></bond></p>
-<p>zoom <bond def="mb_zoom" unique_id="qaatpcxkkysc"><input type='range' min='1' max='8' value='1'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<p>zoom <bond def="mb_zoom" unique_id="lmihjqhwlfcx"><input type='range' min='1' max='8' value='1'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2799,7 +2816,7 @@ end</code></pre></div>
     					font-size: 15px;
     					margin-left: 3px;
     					transform: translateY(-4px);
-    					display: inline-block;'>1</output></bond> · detail <bond def="mb_iter" unique_id="neiasiinnqys"><input type='range' min='1' max='23' value='11'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+    					display: inline-block;'>1</output></bond> · detail <bond def="mb_iter" unique_id="qrikpqkrmtgb"><input type='range' min='1' max='23' value='11'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2825,23 +2842,45 @@ end</code></pre></div>
     					transform: translateY(-4px);
     					display: inline-block;'>60</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d3b2c4e5-9066-4c2f-b14a-3e2c7f8a5d93"></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-e7f0f154-ddf6-432e-bc6f-5654fa4c5a14"><div class="markdown"><p>If you&#39;re interested to dive deep into the code, take a look below, it&#39;s so simple and straighforward and yet we can create so many beautiful things with it&#33;</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-d3b2c4e5-9066-4c2f-b14a-3e2c7f8a5d93"></pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-e7f0f154-ddf6-432e-bc6f-5654fa4c5a14"><div class="markdown"><p>If you&#39;re interested to dive deep into the code, take a look below, it&#39;s so simple and straighforward and yet we can create so many beautiful things with it&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-81afcd2c-28e9-4b2a-8dc0-828d5feec4f7">fractal_figure (generic function with 1 method)</pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-712ce6d2-c5d4-4699-8b2c-f6db11ac17af"><div class="markdown"><h1 id="Appendix">Appendix</h1>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-81afcd2c-28e9-4b2a-8dc0-828d5feec4f7">fractal_figure (generic function with 1 method)</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-712ce6d2-c5d4-4699-8b2c-f6db11ac17af"><div class="markdown"><h1 id="Appendix">Appendix</h1>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-98d7894e-3a9f-4df4-b282-fe4566d3c0f7">escape_color (generic function with 1 method)</pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-6233f626-19e9-4012-ba72-e9ca2386ab27">ComplexNumberPicker (generic function with 1 method)</pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-0cfe1f7a-bdae-443d-a1d2-4a503c05ea62">SVG</pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ef869b3a-011f-4df5-90e8-f8f9a57e0375">UInt8[0x3c, 0x73, 0x76, 0x67, 0x20, 0x78, 0x6d, 0x6c, 0x6e, 0x73, 0x3d, 0x22, 0x68, 0x74, 0x74, 0x70, 0x3a, 0x2f, 0x2f, 0x77, 0x77, 0x77, 0x2e, 0x77, 0x33, 0x2e, 0x6f, 0x72, 0x67, 0x2f, 0x32, 0x30, 0x30, 0x30, 0x2f, 0x73, 0x76, 0x67, 0x22, 0x20, 0x77, 0x69, 0x64, 0x74, 0x68, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x76, 0x69, 0x65, 0x77, 0x42, 0x6f, 0x78, 0x3d, 0x22, 0x30, 0x20, 0x30, 0x20, 0x33, 0x30, 0x30, 0x20, 0x33, 0x30, 0x30, 0x22, 0x20, 0x73, 0x74, 0x79, 0x6c, 0x65, 0x3d, 0x22, 0x6d, 0x61, 0x78, 0x2d, 0x77, 0x69, 0x64, 0x74, 0x68, 0x3a, 0x31, 0x30, 0x30, 0x25, 0x3b, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3a, 0x61, 0x75, 0x74, 0x6f, 0x3b, 0x63, 0x6f, 0x6c, 0x6f, 0x72, 0x3a, 0x62, 0x6c, 0x61, 0x63, 0x6b, 0x22, 0x3e, 0x0a, 0x0a, 0x3c, 0x64, 0x65, 0x66, 0x73, 0x3e, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x3c, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x20, 0x69, 0x64, 0x3d, 0x22, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x22, 0x20, 0x76, 0x69, 0x65, 0x77, 0x42, 0x6f, 0x78, 0x3d, 0x22, 0x30, 0x20, 0x30, 0x20, 0x31, 0x30, 0x20, 0x31, 0x30, 0x22, 0x20, 0x72, 0x65, 0x66, 0x58, 0x3d, 0x22, 0x31, 0x22, 0x20, 0x72, 0x65, 0x66, 0x59, 0x3d, 0x22, 0x35, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x55, 0x6e, 0x69, 0x74, 0x73, 0x3d, 0x22, 0x73, 0x74, 0x72, 0x6f, 0x6b, 0x65, 0x57, 0x69, 0x64, 0x74, 0x68, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x57, 0x69, 0x64, 0x74, 0x68, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x48, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x6f, 0x72, 0x69, 0x65, 0x6e, 0x74, 0x3d, 0x22, 0x61, 0x75, 0x74, 0x6f, 0x2d, 0x73, 0x74, 0x61, 0x72, 0x74, 0x2d, 0x72, 0x65, 0x76, 0x65, 0x72, 0x73, 0x65, 0x22, 0x3e, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x3c, 0x70, 0x61, 0x74, 0x68, 0x20, 0x64, 0x3d, 0x22, 0x4d, 0x20, 0x30, 0x20, 0x30, 0x20, 0x4c, 0x20, 0x31, 0x30, 0x20, 0x35, 0x20, 0x4c, 0x20, 0x30, 0x20, 0x31, 0x30, 0x20, 0x7a, 0x22, 0x20, 0x66, 0x69, 0x6c, 0x6c, 0x3d, 0x22, 0x63, 0x75, 0x72, 0x72, 0x65, 0x6e, 0x74, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x22, 0x3e, 0x3c, 0x2f, 0x70, 0x61, 0x74, 0x68, 0x3e, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x3c, 0x2f, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x3e, 0x0a, 0x20, 0x20, 0x3c, 0x2f, 0x64, 0x65, 0x66, 0x73, 0x3e, 0x0a, 0x0a, 0x3c, 0x72, 0x65, 0x63, 0x74, 0x20, 0x77, 0x69, 0x64, 0x74, 0x68, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x66, 0x69, 0x6c, 0x6c, 0x3d, 0x22, 0x77, 0x68, 0x69, 0x74, 0x65, 0x22, 0x20, 0x72, 0x78, 0x3d, 0x22, 0x31, 0x65, 0x6d, 0x22, 0x2f, 0x3e, 0x0a, 0x0a, 0x3c, 0x6c, 0x69, 0x6e, 0x65, 0x20, 0x78, 0x31, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x78, 0x32, 0x3d, 0x22, 0x32, 0x39, 0x30, 0x22, 0x20, 0x79, 0x31, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x79, 0x32, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x73, 0x74, 0x72, 0x6f, 0x6b, 0x65, 0x3d, 0x22, 0x63, 0x75, 0x72, 0x72, 0x65, 0x6e, 0x74, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x2d, 0x73, 0x74, 0x61, 0x72, 0x74, 0x3d, 0x22, 0x75, 0x72, 0x6c, 0x28, 0x23, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x29, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x2d, 0x65, 0x6e, 0x64, 0x3d, 0x22, 0x75, 0x72, 0x6c, 0x28, 0x23, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x29, 0x22, 0x3e, 0x3c, 0x2f, 0x6c, 0x69, 0x6e, 0x65, 0x3e, 0x0a, 0x0a, 0x3c, 0x6c, 0x69, 0x6e, 0x65, 0x20, 0x79, 0x31, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x79, 0x32, 0x3d, 0x22, 0x32, 0x39, 0x30, 0x22, 0x20, 0x78, 0x31, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x78, 0x32, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x73, 0x74, 0x72, 0x6f, 0x6b, 0x65, 0x3d, 0x22, 0x63, 0x75, 0x72, 0x72, 0x65, 0x6e, 0x74, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x2d, 0x73, 0x74, 0x61, 0x72, 0x74, 0x3d, 0x22, 0x75, 0x72, 0x6c, 0x28, 0x23, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x29, 0x22</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-98d7894e-3a9f-4df4-b282-fe4566d3c0f7">escape_color (generic function with 1 method)</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-6233f626-19e9-4012-ba72-e9ca2386ab27">ComplexNumberPicker (generic function with 1 method)</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-0cfe1f7a-bdae-443d-a1d2-4a503c05ea62">SVG</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="image/svg+xml" id="out-ef869b3a-011f-4df5-90e8-f8f9a57e0375">UInt8[0x3c, 0x73, 0x76, 0x67, 0x20, 0x78, 0x6d, 0x6c, 0x6e, 0x73, 0x3d, 0x22, 0x68, 0x74, 0x74, 0x70, 0x3a, 0x2f, 0x2f, 0x77, 0x77, 0x77, 0x2e, 0x77, 0x33, 0x2e, 0x6f, 0x72, 0x67, 0x2f, 0x32, 0x30, 0x30, 0x30, 0x2f, 0x73, 0x76, 0x67, 0x22, 0x20, 0x77, 0x69, 0x64, 0x74, 0x68, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x76, 0x69, 0x65, 0x77, 0x42, 0x6f, 0x78, 0x3d, 0x22, 0x30, 0x20, 0x30, 0x20, 0x33, 0x30, 0x30, 0x20, 0x33, 0x30, 0x30, 0x22, 0x20, 0x73, 0x74, 0x79, 0x6c, 0x65, 0x3d, 0x22, 0x6d, 0x61, 0x78, 0x2d, 0x77, 0x69, 0x64, 0x74, 0x68, 0x3a, 0x31, 0x30, 0x30, 0x25, 0x3b, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3a, 0x61, 0x75, 0x74, 0x6f, 0x3b, 0x63, 0x6f, 0x6c, 0x6f, 0x72, 0x3a, 0x62, 0x6c, 0x61, 0x63, 0x6b, 0x22, 0x3e, 0x0a, 0x0a, 0x3c, 0x64, 0x65, 0x66, 0x73, 0x3e, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x3c, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x20, 0x69, 0x64, 0x3d, 0x22, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x22, 0x20, 0x76, 0x69, 0x65, 0x77, 0x42, 0x6f, 0x78, 0x3d, 0x22, 0x30, 0x20, 0x30, 0x20, 0x31, 0x30, 0x20, 0x31, 0x30, 0x22, 0x20, 0x72, 0x65, 0x66, 0x58, 0x3d, 0x22, 0x31, 0x22, 0x20, 0x72, 0x65, 0x66, 0x59, 0x3d, 0x22, 0x35, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x55, 0x6e, 0x69, 0x74, 0x73, 0x3d, 0x22, 0x73, 0x74, 0x72, 0x6f, 0x6b, 0x65, 0x57, 0x69, 0x64, 0x74, 0x68, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x57, 0x69, 0x64, 0x74, 0x68, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x48, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x6f, 0x72, 0x69, 0x65, 0x6e, 0x74, 0x3d, 0x22, 0x61, 0x75, 0x74, 0x6f, 0x2d, 0x73, 0x74, 0x61, 0x72, 0x74, 0x2d, 0x72, 0x65, 0x76, 0x65, 0x72, 0x73, 0x65, 0x22, 0x3e, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x3c, 0x70, 0x61, 0x74, 0x68, 0x20, 0x64, 0x3d, 0x22, 0x4d, 0x20, 0x30, 0x20, 0x30, 0x20, 0x4c, 0x20, 0x31, 0x30, 0x20, 0x35, 0x20, 0x4c, 0x20, 0x30, 0x20, 0x31, 0x30, 0x20, 0x7a, 0x22, 0x20, 0x66, 0x69, 0x6c, 0x6c, 0x3d, 0x22, 0x63, 0x75, 0x72, 0x72, 0x65, 0x6e, 0x74, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x22, 0x3e, 0x3c, 0x2f, 0x70, 0x61, 0x74, 0x68, 0x3e, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x3c, 0x2f, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x3e, 0x0a, 0x20, 0x20, 0x3c, 0x2f, 0x64, 0x65, 0x66, 0x73, 0x3e, 0x0a, 0x0a, 0x3c, 0x72, 0x65, 0x63, 0x74, 0x20, 0x77, 0x69, 0x64, 0x74, 0x68, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x66, 0x69, 0x6c, 0x6c, 0x3d, 0x22, 0x77, 0x68, 0x69, 0x74, 0x65, 0x22, 0x20, 0x72, 0x78, 0x3d, 0x22, 0x31, 0x65, 0x6d, 0x22, 0x2f, 0x3e, 0x0a, 0x0a, 0x3c, 0x6c, 0x69, 0x6e, 0x65, 0x20, 0x78, 0x31, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x78, 0x32, 0x3d, 0x22, 0x32, 0x39, 0x30, 0x22, 0x20, 0x79, 0x31, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x79, 0x32, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x73, 0x74, 0x72, 0x6f, 0x6b, 0x65, 0x3d, 0x22, 0x63, 0x75, 0x72, 0x72, 0x65, 0x6e, 0x74, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x2d, 0x73, 0x74, 0x61, 0x72, 0x74, 0x3d, 0x22, 0x75, 0x72, 0x6c, 0x28, 0x23, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x29, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x2d, 0x65, 0x6e, 0x64, 0x3d, 0x22, 0x75, 0x72, 0x6c, 0x28, 0x23, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x29, 0x22, 0x3e, 0x3c, 0x2f, 0x6c, 0x69, 0x6e, 0x65, 0x3e, 0x0a, 0x0a, 0x3c, 0x6c, 0x69, 0x6e, 0x65, 0x20, 0x79, 0x31, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x79, 0x32, 0x3d, 0x22, 0x32, 0x39, 0x30, 0x22, 0x20, 0x78, 0x31, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x78, 0x32, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x73, 0x74, 0x72, 0x6f, 0x6b, 0x65, 0x3d, 0x22, 0x63, 0x75, 0x72, 0x72, 0x65, 0x6e, 0x74, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x2d, 0x73, 0x74, 0x61, 0x72, 0x74, 0x3d, 0x22, 0x75, 0x72, 0x6c, 0x28, 0x23, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x29, 0x22</pluto-output></div>
 </div>
-<script src="__PI_ASSETS_BASE__/fractals.islands/shim.js"></script>
-<script>
+<script id="snapshot-file-protocol-warning">
 (function () {
+  if (window.location.protocol !== "file:") return;
+  function showSnapshotFileWarning() {
+    if (document.getElementById("snapshot-file-protocol-warning-banner")) return;
+    var banner = document.createElement("div");
+    banner.id = "snapshot-file-protocol-warning-banner";
+    banner.setAttribute("role", "alert");
+    banner.style.cssText = "position:fixed;z-index:2147483647;left:16px;right:16px;top:16px;padding:16px 20px;border:2px solid #b45309;border-radius:12px;background:#fffbeb;color:#451a03;font:600 16px/1.45 system-ui,sans-serif;box-shadow:0 12px 35px #0003";
+    banner.textContent = "This directory-style Snapshot export was opened directly from disk, so the browser cannot load its neighboring WebAssembly assets. Export with single_file=true for one directly openable HTML file, or serve this export directory over HTTP.";
+    document.body.prepend(banner);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showSnapshotFileWarning, { once: true });
+  else showSnapshotFileWarning();
+})();
+</script><script data-therapy-rerun="blocking" src="__PI_ASSETS_BASE__/fractals.islands/shim.js"></script>
+<script data-therapy-rerun>
+(function () {
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+  }, { once: true, signal: lifecycle.signal });
   function collectBonds() {
     const vals = {};
-    document.querySelectorAll("bond[def]").forEach(function (b) {
+    root.querySelectorAll("bond[def]").forEach(function (b) {
       const inputs = Array.from(b.querySelectorAll("input,select,textarea"));
       const valueInputs = inputs.filter(function (inp) {
         return inp.type !== "submit" && inp.type !== "reset";
@@ -2886,59 +2925,161 @@ end</code></pre></div>
     return vals;
   }
   async function rerender() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
     if (window.__pi_renderAll) { try { await window.__pi_renderAll(collectBonds()); } catch (e) { console.warn(e); } }
   }
   document.addEventListener("input", function (e) {
-    if (e.target.closest && e.target.closest("bond[def]")) rerender();
-  }, true);
+    var bond = e.target.closest && e.target.closest("bond[def]");
+    if (bond && root.contains(bond)) rerender();
+  }, { capture: true, signal: lifecycle.signal });
   // Pluto's Button dispatches a non-bubbling `input` event on its wrapper and
   // stops the click at the button. Capture the click, then rerender after the
   // widget's target-phase handler increments the wrapper's numeric value.
   document.addEventListener("click", function (e) {
-    if (e.target.closest && e.target.closest('bond[def] input[type="button"]'))
+    var button = e.target.closest && e.target.closest('bond[def] input[type="button"]');
+    if (button && root.contains(button))
       setTimeout(rerender, 0);
-  }, true);
-  (function wait() { window.__pi_renderAll ? rerender() : setTimeout(wait, 50); })();
+  }, { capture: true, signal: lifecycle.signal });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    window.__pi_renderAll ? rerender() : (waitTimer = setTimeout(wait, 50));
+  })();
 })();
 </script>
 
-<script>
+<script data-therapy-rerun>
 (function () {
-  function render(root) { (root || document).querySelectorAll(".tex").forEach(function (s) {
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  let observer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+    if (observer) observer.disconnect();
+  }, { once: true, signal: lifecycle.signal });
+  function render() { root.querySelectorAll(".tex").forEach(function (s) {
     if (s.dataset.r) return;
     var t = s.textContent.trim();
     var disp = t.indexOf("$$") === 0;
     t = t.replace(/^\$\$?/, "").replace(/\$\$?$/, "");
     try { katex.render(t, s, { displayMode: disp, throwOnError: false }); s.dataset.r = "1"; } catch (e) {}
   }); }
-  (function wait() { window.katex ? render() : setTimeout(wait, 80); })();
-  new MutationObserver(function () { window.katex && render(); }).observe(document.body, { childList: true, subtree: true });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    window.katex ? render() : (waitTimer = setTimeout(wait, 80));
+  })();
+  observer = new MutationObserver(function () { window.katex && render(); });
+  observer.observe(root, { childList: true, subtree: true });
 })();
 </script>
 
-<script type="module">
-import { parser } from "https://esm.sh/@plutojl/lezer-julia@1.2.0";
-import { highlightTree, classHighlighter } from "https://esm.sh/@lezer/highlight@1.2.3";
-const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function hl(code) {
-  const tree = parser.parse(code); let out = "", pos = 0;
+<script data-therapy-rerun>
+(function () {
+  const script = document.currentScript;
+  const root = (script && script.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+  }, { once: true, signal: lifecycle.signal });
+  Promise.all([
+    import("https://esm.sh/@plutojl/lezer-julia@1.2.0?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3"),
+    import("https://esm.sh/@lezer/highlight@1.2.3?deps=@lezer/common@1.5.2"),
+    import("https://esm.sh/@lezer/common@1.5.2")
+  ]).then(function (modules) {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    const parser = modules[0].parser;
+    const highlightTree = modules[1].highlightTree;
+    const classHighlighter = modules[1].classHighlighter;
+    const parseMixed = modules[2].parseMixed;
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Pluto's editor uses parseMixed so a Julia tagged/call string can be parsed by
+// the language it contains. Keep that proven AST/range approach here: HTML tags,
+// <script> JavaScript, and <style> CSS are highlighted without ever executing the
+// source. Plain triple strings remain Julia strings.
+    function htmlTag(node, read) {
+  if (node.name !== "NsStringLiteral" && node.name !== "StringLiteral") return "";
+  if (node.name === "NsStringLiteral" && node.firstChild)
+    return read(node.firstChild.from, node.firstChild.to);
+  const args = node.parent;
+  const owner = args && args.name === "Arguments" ? args.parent : null;
+  if (owner && owner.name === "CallExpression" && owner.firstChild)
+    return read(owner.firstChild.from, owner.firstChild.to);
+  if (owner && owner.name === "MacrocallExpression") {
+    const macro = owner.getChild("MacroIdentifier");
+    if (macro) return read(macro.from, macro.to);
+  }
+  return "";
+    }
+    const isHtmlTag = tag => tag === "html" || tag === "@htl" || tag === "HTML" || tag === "Base.HTML";
+    function containsEmbeddedHtml(tree, code) {
+  const cursor = tree.cursor();
+  do {
+    if (isHtmlTag(htmlTag(cursor.node, (from, to) => code.slice(from, to)))) return true;
+  } while (cursor.next());
+  return false;
+    }
+    let mixedParserPromise;
+    function loadMixedParser() {
+  return mixedParserPromise ||= import("https://esm.sh/@codemirror/lang-html@6.4.11?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3").then(({ htmlLanguage }) =>
+    parser.configure({ wrap: parseMixed((cursor, input) => {
+  const node = cursor.node;
+  const tag = htmlTag(node, (from, to) => input.read(from, to));
+  if (!isHtmlTag(tag)) return null;
+  const firstDelimiter = node.getChild('"'.repeat(3)) || node.getChild('"');
+  const lastDelimiter = node.lastChild;
+  if (!firstDelimiter || !lastDelimiter) return null;
+  const from = firstDelimiter.to, to = Math.min(lastDelimiter.from, input.length);
+  if (from >= to) return null;
+  const overlay = [];
+  let start = from;
+  if (node.firstChild) {
+    const child = node.firstChild.cursor();
+    do {
+      if (start < child.from) overlay.push({ from: start, to: child.from });
+      start = child.to;
+    } while (child.nextSibling());
+  }
+  if (start < to) overlay.push({ from: start, to });
+  return { parser: htmlLanguage.parser, overlay };
+    }) })
+  );
+    }
+    async function hl(code) {
+  const juliaTree = parser.parse(code);
+  const tree = containsEmbeddedHtml(juliaTree, code) ? (await loadMixedParser()).parse(code) : juliaTree;
+  let out = "", pos = 0;
   highlightTree(tree, classHighlighter, (from, to, cls) => {
     if (from > pos) out += esc(code.slice(pos, from));
     out += '<span class="' + cls + '">' + esc(code.slice(from, to)) + '</span>'; pos = to;
   });
   out += esc(code.slice(pos)); return out;
-}
-document.querySelectorAll("code.pl-jl").forEach(el => {
-  try { el.innerHTML = hl(el.textContent); } catch (e) { console.warn("pl-hl", e); }
-});
+    }
+    root.querySelectorAll("code.pl-jl:not([data-snapshot-highlighted])").forEach(async el => {
+      if (lifecycle.signal.aborted || !el.isConnected) return;
+      try {
+        el.innerHTML = await hl(el.textContent);
+        if (!lifecycle.signal.aborted && el.isConnected) el.dataset.snapshotHighlighted = "1";
+      } catch (e) { if (!lifecycle.signal.aborted) console.warn("pl-hl", e); }
+    });
+  }).catch(function (e) {
+    if (!lifecycle.signal.aborted) console.warn("pl-hl", e);
+  });
+})();
 </script>
 
-<script>
+<script data-therapy-rerun>
+(function () {
+const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+const lifecycle = new AbortController();
+window.addEventListener("therapy:router:before-swap", function () { lifecycle.abort(); },
+  { once: true, signal: lifecycle.signal });
 document.addEventListener("click", function (e) {
   if (!e.target.closest) return;
   var pre = e.target.closest("pluto-tree > pluto-tree-prefix");
-  if (pre && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
-});
+  if (pre && root.contains(pre) && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
+}, { signal: lifecycle.signal });
+})();
 </script>
 
 </div>

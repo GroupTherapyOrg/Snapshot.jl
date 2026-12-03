@@ -170,6 +170,23 @@ input[type=range]{accent-color:var(--color-primary);width:15rem;vertical-align:m
 select,input[type=number]{accent-color:var(--color-primary)}
 bond{display:inline-block}
 a{color:var(--color-primary)}
+/* Tailwind's preflight deliberately removes native control chrome. Restore a clear,
+   theme-aware affordance for raw HTML controls whose authors did not claim styling
+   ownership with a class, inline style, or data-snapshot-unstyled. Pluto commonly
+   places HTML-literal controls below transparent <div> / <bond> wrappers, so this is
+   intentionally descendant-scoped rather than direct-child-scoped. The final :not()
+   prevents the fallback from crossing into an authored component wrapper. */
+:where(pluto-output[data-mime="text/html"]) :where(button,input:not([type]),input[type="button"],input[type="submit"],input[type="reset"],input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  box-sizing:border-box;font:inherit;color:var(--color-base-content);background:var(--color-base-100);border:1px solid var(--color-base-300);border-radius:var(--radius-field,.5rem)
+}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  display:inline-flex;align-items:center;justify-content:center;min-height:2.5rem;padding:.55rem .9rem;font-weight:600;line-height:1.2;cursor:pointer;background:var(--color-primary);color:var(--color-primary-content);border-color:var(--color-primary)
+}
+:where(pluto-output[data-mime="text/html"]) :where(input:not([type]),input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){min-height:2.5rem;padding:.45rem .65rem}
+:where(pluto-output[data-mime="text/html"]) :where(input[type="checkbox"],input[type="radio"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){accent-color:var(--color-primary)}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):hover:not(:disabled){background:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content));border-color:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content))}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):disabled{opacity:.5;cursor:not-allowed}
 /* floating DaisyUI theme picker (test control): swaps <html data-theme>; because the
    ported Pluto output CSS reads DaisyUI --color-* tokens, ONE swap restyles every cell */
 .snap-theme-picker{position:fixed;top:.75rem;left:.75rem;z-index:50;display:flex;align-items:center;gap:.4rem;background:var(--color-base-200);color:var(--color-base-content);border:1px solid var(--color-base-300);border-radius:.6rem;padding:.35rem .55rem;box-shadow:0 1px 4px rgba(0,0,0,.14);font-size:.8rem;line-height:1}
@@ -1991,17 +2008,17 @@ a:visited {
 </style>
 
 <div class="snap-cells">
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9258ccd2-c6ef-4fff-b7bf-13f09dfd5b42"><div class="markdown"><h1 id="Dithering-❤️-Pluto&#33;">Dithering ❤️ Pluto&#33;</h1>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9258ccd2-c6ef-4fff-b7bf-13f09dfd5b42"><div class="markdown"><h1 id="Dithering-❤️-Pluto&#33;">Dithering ❤️ Pluto&#33;</h1>
 <p><strong>Dithering</strong> is a technique for <em>image quantization</em>: it lets us represent an image faithfully using only a handful of colors &#40;or shades of gray&#41;.</p>
 <p>Everything below the sliders runs <strong>in your browser as WebAssembly</strong> — no Julia server, no install. We don&#39;t load any real image files; instead we <em>build</em> a synthetic grayscale image with plain <code>for</code> loops and then dither it with code we write from scratch.</p>
 </div></pluto-output></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">begin
 	using PlutoUI, WasmMakie
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-43744742-b8c7-4506-8ed6-1729fcd19321"><div class="markdown"><h2 id="A-synthetic-test-image">A synthetic test image</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-43744742-b8c7-4506-8ed6-1729fcd19321"><div class="markdown"><h2 id="A-synthetic-test-image">A synthetic test image</h2>
 <p>Each image here is just a flat <code>Vector&#123;Float64&#125;</code> of pixel brightnesses between <code>0.0</code> &#40;black&#41; and <code>1.0</code> &#40;white&#41;, stored <strong>column by column</strong> with <code>nc</code> columns and <code>nr</code> rows. The helper <code>make_gradient</code> fills it with a smooth diagonal ramp plus a soft circular bump in the middle — enough structure to make dithering interesting.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-1e9359f2-59c1-4910-b00f-81dc74f889ae"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-1e9359f2-59c1-4910-b00f-81dc74f889ae"><div class="pluto-docs-binding">
 <span id="make_gradient">make_gradient</span>
 <div class="markdown"><p>Build an <code>nr × nc</code> grayscale image &#40;flat, column-major&#41; with a smooth gradient and a soft central bump. Values lie in <code>&#91;0, 1&#93;</code>.</p>
 
@@ -2031,7 +2048,7 @@ function make_gradient(nr::Int64, nc::Int64)
 	end
 	return img
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-b72d08fd-58b2-4e75-a5a6-e5be5d4438dd"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b72d08fd-58b2-4e75-a5a6-e5be5d4438dd"><div class="pluto-docs-binding">
 <span id="gray_figure">gray_figure</span>
 <div class="markdown"><p>Render a flat column-major <code>Vector&#123;Float64&#125;</code> image &#40;<code>nr</code> rows, <code>nc</code> cols, pixel <code>idx &#61; i &#43; &#40;j-1&#41;*nr</code>&#41; as a grayscale WasmMakie figure. Each brightness <code>v</code> is shown as the neutral colour <code>&#40;v, v, v&#41;</code>, drawn through the wasm-stable <code>image&#33;</code> path &#40;the <code>heatmap&#33;</code> codegen path traps in compiled islands&#41;.</p>
 
@@ -2062,7 +2079,7 @@ function gray_figure(img::Vector{Float64}, nr::Int64, nc::Int64; px::Int64=320)
 	       Int64(nc), Int64(nr); interpolate = false)
 	return fig
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-a4a610a0-2034-4548-b9b1-283eaba05b59"><div class="markdown"><p>Pick the image size — smaller images make the individual dithered pixels easier to see: <bond def="imgsize" unique_id="uzaelyucxsxg"><input type='range' min='1' max='7' value='5'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-a4a610a0-2034-4548-b9b1-283eaba05b59"><div class="markdown"><p>Pick the image size — smaller images make the individual dithered pixels easier to see: <bond def="imgsize" unique_id="dovibcjdpfza"><input type='range' min='1' max='7' value='5'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2088,19 +2105,19 @@ end</code></pre></div>
     					transform: translateY(-4px);
     					display: inline-block;'>48</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-b509f437-be95-4272-a675-2d1e6af498ca"><div class="markdown"><h3 id="The-original-&#40;continuous&#41;-image">The original &#40;continuous&#41; image</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b509f437-be95-4272-a675-2d1e6af498ca"><div class="markdown"><h3 id="The-original-&#40;continuous&#41;-image">The original &#40;continuous&#41; image</h3>
 <p>This is the smooth, full-precision image before any quantization.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-09cbe381-c39e-4431-a9d3-624091ea42d0"></pluto-output><pre class="pl-code"><code class="pl-jl">let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-09cbe381-c39e-4431-a9d3-624091ea42d0"></pluto-output><pre class="pl-code"><code class="pl-jl">let
 	n = imgsize
 	img = make_gradient(n, n)
 	gray_figure(img, n, n)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-53d3af8c-88b5-4409-bf6a-9e1b22ac34a0"><div class="markdown"><h2 id="Step-1:-Just-round-each-pixel">Step 1: Just round each pixel</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-53d3af8c-88b5-4409-bf6a-9e1b22ac34a0"><div class="markdown"><h2 id="Step-1:-Just-round-each-pixel">Step 1: Just round each pixel</h2>
 <p>The simplest way to quantize is to <strong>snap every pixel to its nearest allowed level</strong>. With 2 levels that means black or white; with more levels we get a few shades of gray.</p>
 <p><code>quantize</code> does exactly this: it rounds each pixel to the closest of <code>levels</code> evenly-spaced values. <strong>A lot of detail gets lost</strong> — large flat bands appear where the smooth gradient used to be. 🥲</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-0c6aff98-350e-4935-834c-6b9aa9fa3a38"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-0c6aff98-350e-4935-834c-6b9aa9fa3a38"><div class="pluto-docs-binding">
 <span id="snap">snap</span>
 <div class="markdown"><p>Snap a brightness <code>v ∈ &#91;0,1&#93;</code> to the nearest of <code>levels</code> evenly-spaced values.</p>
 
@@ -2118,7 +2135,7 @@ function snap(v::Float64, levels::Int64)
 	end
 	return q
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-dc829cc3-213b-4f8f-b1e0-ad705be35edb"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-dc829cc3-213b-4f8f-b1e0-ad705be35edb"><div class="pluto-docs-binding">
 <span id="quantize">quantize</span>
 <div class="markdown"><p>Quantize a flat image to <code>levels</code> shades by rounding each pixel independently.</p>
 
@@ -2133,7 +2150,7 @@ function quantize(img::Vector{Float64}, levels::Int64)
 	end
 	return out
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-3ed9b4fd-2da0-419e-986c-16faa80ad536"><div class="markdown"><p>Number of gray levels &#61; <bond def="levels" unique_id="kqwrxmnjpoaq"><input type='range' min='1' max='5' value='1'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-3ed9b4fd-2da0-419e-986c-16faa80ad536"><div class="markdown"><p>Number of gray levels &#61; <bond def="levels" unique_id="emqzliimwjcg"><input type='range' min='1' max='5' value='1'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2159,17 +2176,17 @@ end</code></pre></div>
     					transform: translateY(-4px);
     					display: inline-block;'>2</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-8a718f57-740b-43a8-9f05-6c699f982220"></pluto-output><pre class="pl-code"><code class="pl-jl">let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-8a718f57-740b-43a8-9f05-6c699f982220"></pluto-output><pre class="pl-code"><code class="pl-jl">let
 	n = imgsize
 	img = make_gradient(n, n)
 	q = quantize(img, levels)
 	gray_figure(q, n, n)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-7de553b7-e19f-4482-9b5e-d4c8755a033a"><div class="markdown"><h2 id="Step-2:-Dither-with-error-diffusion">Step 2: Dither with error diffusion</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-7de553b7-e19f-4482-9b5e-d4c8755a033a"><div class="markdown"><h2 id="Step-2:-Dither-with-error-diffusion">Step 2: Dither with error diffusion</h2>
 <p>Dithering does much better. Instead of throwing away the rounding error at each pixel, <strong>Floyd–Steinberg error diffusion</strong> spreads that error onto the not-yet-visited neighbours. The errors cancel out on average, so a region that is <em>half-way</em> between two levels gets a 50/50 sprinkle of the two — your eye blends them into the in-between shade.</p>
 <p>The classic weights push the error to the right &#40;<code>7/16</code>&#41; and to the three pixels below &#40;<code>3/16</code>, <code>5/16</code>, <code>1/16</code>&#41;:</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-44d594ff-a25b-4455-be56-863345c67b68"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-44d594ff-a25b-4455-be56-863345c67b68"><div class="pluto-docs-binding">
 <span id="floyd_steinberg">floyd_steinberg</span>
 <div class="markdown"><p>Floyd–Steinberg dithering on a flat column-major image &#40;<code>nr</code> rows, <code>nc</code> cols&#41; quantized to <code>levels</code> shades. Returns a new flat <code>Vector&#123;Float64&#125;</code>.</p>
 
@@ -2218,18 +2235,18 @@ function floyd_steinberg(img::Vector{Float64}, nr::Int64, nc::Int64, levels::Int
 	end
 	return out
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ab69309f-6a08-4f9f-b503-7a9610b1994a"><div class="markdown"><p>Use the <strong>same</strong> number of levels as Step 1 &#40;the slider above&#41; so you can compare fairly. The dithered image only ever uses those few shades — yet it looks far closer to the original. Zoom in to see the high-frequency pattern that fools your eye.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-ab69309f-6a08-4f9f-b503-7a9610b1994a"><div class="markdown"><p>Use the <strong>same</strong> number of levels as Step 1 &#40;the slider above&#41; so you can compare fairly. The dithered image only ever uses those few shades — yet it looks far closer to the original. Zoom in to see the high-frequency pattern that fools your eye.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-0210462f-851b-4e2b-ba99-d7ade531fe11"></pluto-output><pre class="pl-code"><code class="pl-jl">let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-0210462f-851b-4e2b-ba99-d7ade531fe11"></pluto-output><pre class="pl-code"><code class="pl-jl">let
 	n = imgsize
 	img = make_gradient(n, n)
 	d = floyd_steinberg(img, n, n, levels)
 	gray_figure(d, n, n)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9e1f34a2-c092-4b58-acac-b354f47465e5"><div class="markdown"><h2 id="How-much-error-is-left?">How much error is left?</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9e1f34a2-c092-4b58-acac-b354f47465e5"><div class="markdown"><h2 id="How-much-error-is-left?">How much error is left?</h2>
 <p>A simple way to measure quality is the <strong>mean absolute error</strong> between the quantized result and the original continuous image — averaged over every pixel. Lower is better.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-354f38ba-a8cf-4405-a0ef-1ec243f18acf"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-354f38ba-a8cf-4405-a0ef-1ec243f18acf"><div class="pluto-docs-binding">
 <span id="mean_abs_error">mean_abs_error</span>
 <div class="markdown"><p>Mean absolute difference between two flat images of equal length.</p>
 
@@ -2248,32 +2265,54 @@ function mean_abs_error(a::Vector{Float64}, b::Vector{Float64})
 	end
 	return s / length(a)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-7d1ced8c-8a33-4429-b8fb-f06eb4bc7b1b">0.2780832216763785</pluto-output><pre class="pl-code"><code class="pl-jl">err_quantize = let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-7d1ced8c-8a33-4429-b8fb-f06eb4bc7b1b">0.2780832216763785</pluto-output><pre class="pl-code"><code class="pl-jl">err_quantize = let
 	n = imgsize
 	img = make_gradient(n, n)
 	mean_abs_error(quantize(img, levels), img)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-c4799684-46b7-4783-99de-c8946e7067de">0.3623699989702734</pluto-output><pre class="pl-code"><code class="pl-jl">err_dither = let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-c4799684-46b7-4783-99de-c8946e7067de">0.3623699989702734</pluto-output><pre class="pl-code"><code class="pl-jl">err_dither = let
 	n = imgsize
 	img = make_gradient(n, n)
 	mean_abs_error(floyd_steinberg(img, n, n, levels), img)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-a52bdeb6-35c4-4a70-bfa4-469912b30b27"><div class="markdown"><p><strong>Mean abs. error — plain rounding:</strong> 0.2780832216763785</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-a52bdeb6-35c4-4a70-bfa4-469912b30b27"><div class="markdown"><p><strong>Mean abs. error — plain rounding:</strong> 0.2780832216763785</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ce25faed-be1c-4b74-9c3c-968638eb7813"><div class="markdown"><p><strong>Mean abs. error — Floyd–Steinberg:</strong> 0.3623699989702734</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-ce25faed-be1c-4b74-9c3c-968638eb7813"><div class="markdown"><p><strong>Mean abs. error — Floyd–Steinberg:</strong> 0.3623699989702734</p>
 <p>Per-pixel, dithering does <em>not</em> reduce the absolute error &#40;it still snaps to the same few levels&#41;. What it changes is <em>where</em> the error goes: it scatters it as high-frequency noise that the eye averages out, instead of leaving big visible bands. That&#39;s the whole trick. ✨</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-83252609-ff10-4395-82b5-06b592998647"><div class="markdown"><h1 id="Appendix">Appendix</h1>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-83252609-ff10-4395-82b5-06b592998647"><div class="markdown"><h1 id="Appendix">Appendix</h1>
 <p>The idea behind dithering goes back to an engraving technique from the 15th century called <a href="https://en.wikipedia.org/wiki/Stippling">stippling</a>, and a related concept, <a href="https://en.wikipedia.org/wiki/Halftone">halftoning</a>, is what lets newspapers print shades of gray with only black ink. You may also recognise the look from retro video games with limited palettes — it&#39;s what gives the <a href="https://en.wikipedia.org/wiki/Game_Boy_Camera">Game Boy Camera</a> its distinctive style&#33;</p>
 <p>For the real thing on actual images, take a look at <a href="https://github.com/JuliaImages/DitherPunk.jl">DitherPunk.jl</a>.</p>
 </div></pluto-output></div>
 </div>
-<script src="__PI_ASSETS_BASE__/dither.islands/shim.js"></script>
-<script>
+<script id="snapshot-file-protocol-warning">
 (function () {
+  if (window.location.protocol !== "file:") return;
+  function showSnapshotFileWarning() {
+    if (document.getElementById("snapshot-file-protocol-warning-banner")) return;
+    var banner = document.createElement("div");
+    banner.id = "snapshot-file-protocol-warning-banner";
+    banner.setAttribute("role", "alert");
+    banner.style.cssText = "position:fixed;z-index:2147483647;left:16px;right:16px;top:16px;padding:16px 20px;border:2px solid #b45309;border-radius:12px;background:#fffbeb;color:#451a03;font:600 16px/1.45 system-ui,sans-serif;box-shadow:0 12px 35px #0003";
+    banner.textContent = "This directory-style Snapshot export was opened directly from disk, so the browser cannot load its neighboring WebAssembly assets. Export with single_file=true for one directly openable HTML file, or serve this export directory over HTTP.";
+    document.body.prepend(banner);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showSnapshotFileWarning, { once: true });
+  else showSnapshotFileWarning();
+})();
+</script><script data-therapy-rerun="blocking" src="__PI_ASSETS_BASE__/dither.islands/shim.js"></script>
+<script data-therapy-rerun>
+(function () {
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+  }, { once: true, signal: lifecycle.signal });
   function collectBonds() {
     const vals = {};
-    document.querySelectorAll("bond[def]").forEach(function (b) {
+    root.querySelectorAll("bond[def]").forEach(function (b) {
       const inputs = Array.from(b.querySelectorAll("input,select,textarea"));
       const valueInputs = inputs.filter(function (inp) {
         return inp.type !== "submit" && inp.type !== "reset";
@@ -2318,59 +2357,161 @@ end</code></pre></div>
     return vals;
   }
   async function rerender() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
     if (window.__pi_renderAll) { try { await window.__pi_renderAll(collectBonds()); } catch (e) { console.warn(e); } }
   }
   document.addEventListener("input", function (e) {
-    if (e.target.closest && e.target.closest("bond[def]")) rerender();
-  }, true);
+    var bond = e.target.closest && e.target.closest("bond[def]");
+    if (bond && root.contains(bond)) rerender();
+  }, { capture: true, signal: lifecycle.signal });
   // Pluto's Button dispatches a non-bubbling `input` event on its wrapper and
   // stops the click at the button. Capture the click, then rerender after the
   // widget's target-phase handler increments the wrapper's numeric value.
   document.addEventListener("click", function (e) {
-    if (e.target.closest && e.target.closest('bond[def] input[type="button"]'))
+    var button = e.target.closest && e.target.closest('bond[def] input[type="button"]');
+    if (button && root.contains(button))
       setTimeout(rerender, 0);
-  }, true);
-  (function wait() { window.__pi_renderAll ? rerender() : setTimeout(wait, 50); })();
+  }, { capture: true, signal: lifecycle.signal });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    window.__pi_renderAll ? rerender() : (waitTimer = setTimeout(wait, 50));
+  })();
 })();
 </script>
 
-<script>
+<script data-therapy-rerun>
 (function () {
-  function render(root) { (root || document).querySelectorAll(".tex").forEach(function (s) {
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  let observer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+    if (observer) observer.disconnect();
+  }, { once: true, signal: lifecycle.signal });
+  function render() { root.querySelectorAll(".tex").forEach(function (s) {
     if (s.dataset.r) return;
     var t = s.textContent.trim();
     var disp = t.indexOf("$$") === 0;
     t = t.replace(/^\$\$?/, "").replace(/\$\$?$/, "");
     try { katex.render(t, s, { displayMode: disp, throwOnError: false }); s.dataset.r = "1"; } catch (e) {}
   }); }
-  (function wait() { window.katex ? render() : setTimeout(wait, 80); })();
-  new MutationObserver(function () { window.katex && render(); }).observe(document.body, { childList: true, subtree: true });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    window.katex ? render() : (waitTimer = setTimeout(wait, 80));
+  })();
+  observer = new MutationObserver(function () { window.katex && render(); });
+  observer.observe(root, { childList: true, subtree: true });
 })();
 </script>
 
-<script type="module">
-import { parser } from "https://esm.sh/@plutojl/lezer-julia@1.2.0";
-import { highlightTree, classHighlighter } from "https://esm.sh/@lezer/highlight@1.2.3";
-const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function hl(code) {
-  const tree = parser.parse(code); let out = "", pos = 0;
+<script data-therapy-rerun>
+(function () {
+  const script = document.currentScript;
+  const root = (script && script.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+  }, { once: true, signal: lifecycle.signal });
+  Promise.all([
+    import("https://esm.sh/@plutojl/lezer-julia@1.2.0?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3"),
+    import("https://esm.sh/@lezer/highlight@1.2.3?deps=@lezer/common@1.5.2"),
+    import("https://esm.sh/@lezer/common@1.5.2")
+  ]).then(function (modules) {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    const parser = modules[0].parser;
+    const highlightTree = modules[1].highlightTree;
+    const classHighlighter = modules[1].classHighlighter;
+    const parseMixed = modules[2].parseMixed;
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Pluto's editor uses parseMixed so a Julia tagged/call string can be parsed by
+// the language it contains. Keep that proven AST/range approach here: HTML tags,
+// <script> JavaScript, and <style> CSS are highlighted without ever executing the
+// source. Plain triple strings remain Julia strings.
+    function htmlTag(node, read) {
+  if (node.name !== "NsStringLiteral" && node.name !== "StringLiteral") return "";
+  if (node.name === "NsStringLiteral" && node.firstChild)
+    return read(node.firstChild.from, node.firstChild.to);
+  const args = node.parent;
+  const owner = args && args.name === "Arguments" ? args.parent : null;
+  if (owner && owner.name === "CallExpression" && owner.firstChild)
+    return read(owner.firstChild.from, owner.firstChild.to);
+  if (owner && owner.name === "MacrocallExpression") {
+    const macro = owner.getChild("MacroIdentifier");
+    if (macro) return read(macro.from, macro.to);
+  }
+  return "";
+    }
+    const isHtmlTag = tag => tag === "html" || tag === "@htl" || tag === "HTML" || tag === "Base.HTML";
+    function containsEmbeddedHtml(tree, code) {
+  const cursor = tree.cursor();
+  do {
+    if (isHtmlTag(htmlTag(cursor.node, (from, to) => code.slice(from, to)))) return true;
+  } while (cursor.next());
+  return false;
+    }
+    let mixedParserPromise;
+    function loadMixedParser() {
+  return mixedParserPromise ||= import("https://esm.sh/@codemirror/lang-html@6.4.11?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3").then(({ htmlLanguage }) =>
+    parser.configure({ wrap: parseMixed((cursor, input) => {
+  const node = cursor.node;
+  const tag = htmlTag(node, (from, to) => input.read(from, to));
+  if (!isHtmlTag(tag)) return null;
+  const firstDelimiter = node.getChild('"'.repeat(3)) || node.getChild('"');
+  const lastDelimiter = node.lastChild;
+  if (!firstDelimiter || !lastDelimiter) return null;
+  const from = firstDelimiter.to, to = Math.min(lastDelimiter.from, input.length);
+  if (from >= to) return null;
+  const overlay = [];
+  let start = from;
+  if (node.firstChild) {
+    const child = node.firstChild.cursor();
+    do {
+      if (start < child.from) overlay.push({ from: start, to: child.from });
+      start = child.to;
+    } while (child.nextSibling());
+  }
+  if (start < to) overlay.push({ from: start, to });
+  return { parser: htmlLanguage.parser, overlay };
+    }) })
+  );
+    }
+    async function hl(code) {
+  const juliaTree = parser.parse(code);
+  const tree = containsEmbeddedHtml(juliaTree, code) ? (await loadMixedParser()).parse(code) : juliaTree;
+  let out = "", pos = 0;
   highlightTree(tree, classHighlighter, (from, to, cls) => {
     if (from > pos) out += esc(code.slice(pos, from));
     out += '<span class="' + cls + '">' + esc(code.slice(from, to)) + '</span>'; pos = to;
   });
   out += esc(code.slice(pos)); return out;
-}
-document.querySelectorAll("code.pl-jl").forEach(el => {
-  try { el.innerHTML = hl(el.textContent); } catch (e) { console.warn("pl-hl", e); }
-});
+    }
+    root.querySelectorAll("code.pl-jl:not([data-snapshot-highlighted])").forEach(async el => {
+      if (lifecycle.signal.aborted || !el.isConnected) return;
+      try {
+        el.innerHTML = await hl(el.textContent);
+        if (!lifecycle.signal.aborted && el.isConnected) el.dataset.snapshotHighlighted = "1";
+      } catch (e) { if (!lifecycle.signal.aborted) console.warn("pl-hl", e); }
+    });
+  }).catch(function (e) {
+    if (!lifecycle.signal.aborted) console.warn("pl-hl", e);
+  });
+})();
 </script>
 
-<script>
+<script data-therapy-rerun>
+(function () {
+const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+const lifecycle = new AbortController();
+window.addEventListener("therapy:router:before-swap", function () { lifecycle.abort(); },
+  { once: true, signal: lifecycle.signal });
 document.addEventListener("click", function (e) {
   if (!e.target.closest) return;
   var pre = e.target.closest("pluto-tree > pluto-tree-prefix");
-  if (pre && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
-});
+  if (pre && root.contains(pre) && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
+}, { signal: lifecycle.signal });
+})();
 </script>
 
 </div>

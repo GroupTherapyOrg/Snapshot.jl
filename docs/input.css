@@ -1,19 +1,49 @@
 @import "tailwindcss";
 @source "./src/**/*.jl";
 
-/* All built-in DaisyUI themes + two custom "classic" themes below. data-theme on
-   <html> drives the whole site (chrome + inline notebooks) at once. */
+/* Keep DaisyUI component primitives without bundling legacy DaisyUI themes.
+   The site and inline notebooks share Snapshot's fun-light / fun-dark palettes
+   from ../assets/classic-themes.css as the single source of truth. */
 @plugin "daisyui" {
-  themes: all;
+  themes: false;
 }
 
-/* classic-light / classic-dark: custom themes — 1:1 ports of Pluto's own palettes
-   onto DaisyUI tokens. Single source of truth in ../assets/classic-themes.css
-   (also inlined into every export by src/pluto_css.jl); see its header for the
-   selector-specificity rationale. */
 @import "../assets/classic-themes.css";
 
-/* Fonts — a Snapshot-style serif display + clean sans + mono. */
+/* Default root tokens match fun-light so first paint has zero flash. */
+:root {
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #f7f7fa;
+  --color-base-300: #e5e4ed;
+  --color-base-content: #28293b;
+  --color-primary: #747bd8;
+  --color-primary-content: #ffffff;
+  --color-secondary: #73bd88;
+  --color-secondary-content: #172a1e;
+  --color-accent: #d9a947;
+  --color-accent-content: #2b220e;
+  --color-neutral: #252636;
+  --color-neutral-content: #f4f3fb;
+  --color-info: #8ba9df;
+  --color-info-content: #14213a;
+  --color-success: #73bd88;
+  --color-success-content: #172a1e;
+  --color-warning: #e2c66f;
+  --color-warning-content: #32270d;
+  --color-error: #d77970;
+  --color-error-content: #331713;
+  --radius-selector: 0.75rem;
+  --radius-field: 0.5rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* Fonts — Snapshot serif display + clean sans + mono. */
 @theme {
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-display: "Fraunces", "Vollkorn", Georgia, serif;
@@ -25,6 +55,7 @@
     background-color: var(--color-base-200);
     color: var(--color-base-content);
     font-family: var(--font-sans);
+    overscroll-behavior: none;
   }
   a { text-decoration: none; color: inherit; }
   ::selection { background: color-mix(in oklab, var(--color-primary) 22%, transparent); }
@@ -32,45 +63,133 @@
 }
 
 @layer components {
-  /* soft floating card + lift on hover */
+  /* Flat crisp buttons — remove DaisyUI --depth drop shadow */
+  .btn { box-shadow: none !important; }
+
+  /* Crisp bordered surface cards — zero drop-shadow glow, zero hover bounce */
+  .sn-card,
   .sn-bubble {
-    box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-base-content) 11%, transparent),
-                -2px 6px 18px color-mix(in oklab, var(--color-base-content) 8%, transparent);
-    transition: box-shadow .18s ease, transform .18s ease;
+    background-color: var(--color-base-100);
+    border: 1px solid var(--color-base-300);
+    border-radius: 1rem;
+    box-shadow: none;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
   }
+  .sn-card-hover:hover,
   .sn-bubble-hover:hover {
-    box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-base-content) 17%, transparent),
-                -3px 11px 28px color-mix(in oklab, var(--color-base-content) 13%, transparent);
-    transform: translateY(-2px);
+    border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-base-300));
+    box-shadow: none;
+    transform: none;
   }
 
-  /* frosted sticky top bar */
+  /* Crisp code blocks with comfortable radius (never pill-shaped) and clean horizontal scroll */
+  .sn-code-block {
+    background-color: #232434;
+    color: #efeff8;
+    border: 1px solid color-mix(in oklab, var(--color-base-content) 14%, transparent);
+    border-radius: 0.75rem;
+    font-family: var(--font-mono);
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  :root[data-theme="fun-dark"] .sn-code-block {
+    background-color: #14151e;
+    border-color: var(--color-base-300);
+  }
+
+  /* Frosted sticky top bar */
   .sn-topbar {
-    background: color-mix(in oklab, var(--color-base-200) 82%, transparent);
+    background: color-mix(in oklab, var(--color-base-200) 86%, transparent);
     backdrop-filter: saturate(1.2) blur(8px);
-    border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 11%, transparent);
+    border-bottom: 1px solid var(--color-base-300);
   }
 
-  /* serif display + mono helpers */
+  /* Distinct external-link pill in the navbar (clearly signals leaving the docs in a new tab) */
+  .sn-ext-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.32rem 0.68rem;
+    border-radius: 0.55rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.2;
+    color: color-mix(in oklab, var(--color-base-content) 82%, transparent);
+    background-color: color-mix(in oklab, var(--color-base-300) 58%, transparent);
+    border: 1px solid var(--color-base-300);
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .sn-ext-pill:hover {
+    color: var(--color-base-content);
+    background-color: var(--color-base-300);
+    border-color: color-mix(in oklab, var(--color-primary) 40%, var(--color-base-300));
+  }
+
+  /* Right-hand sticky Table of Contents — constant font-weight: 500 prevents 0px scroll drift */
+  .sn-toc-list {
+    border-left: 1px solid var(--color-base-300);
+  }
+  .sn-toc-link {
+    display: block;
+    padding: 0.3rem 0 0.3rem 0.85rem;
+    margin-left: -1px;
+    border-left: 2px solid transparent;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: color-mix(in oklab, var(--color-base-content) 56%, transparent);
+    transition: color 0.14s ease, border-color 0.14s ease;
+  }
+  .sn-toc-link:hover {
+    color: var(--color-base-content);
+  }
+  .sn-toc-link.sn-toc-active {
+    color: var(--color-primary);
+    border-left-color: var(--color-primary);
+  }
+
+  /* Theme toggle icon visibility driven purely by data-theme (zero flicker across swaps) */
+  .sn-icon-sun { display: none; }
+  .sn-icon-moon { display: block; }
+  :root[data-theme="fun-dark"] .sn-icon-sun { display: block; }
+  :root[data-theme="fun-dark"] .sn-icon-moon { display: none; }
+
+  /* Serif display + mono helpers */
   .sn-display { font-family: var(--font-display); letter-spacing: -0.01em; }
   .sn-mono    { font-family: var(--font-mono); }
 
-  /* pastel gradient card covers (notebook gallery) */
+  /* Pastel gradient card covers (notebook gallery) */
   .sn-cover { height: 5.5rem; position: relative; overflow: hidden; }
   .sn-cover-a { background: linear-gradient(135deg, #ffd9e6, #c4e3ff); }
   .sn-cover-b { background: linear-gradient(135deg, #d4f4df, #fff0c2); }
   .sn-cover-c { background: linear-gradient(135deg, #e6d9ff, #cfeaff); }
   .sn-cover-d { background: linear-gradient(135deg, #ffe6cc, #ffd1e8); }
-  .sn-cover-emoji { position: absolute; right: .8rem; bottom: .5rem; font-size: 1.9rem; filter: drop-shadow(0 2px 4px rgba(0,0,0,.12)); }
-  .sn-kind { position: absolute; top: .6rem; right: .6rem; display: inline-flex; align-items: center; gap: .3rem; font-size: .68rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px; background: color-mix(in oklab, var(--color-base-100) 86%, transparent); color: var(--color-base-content); backdrop-filter: blur(4px); box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-base-content) 9%, transparent); }
+  :root[data-theme="fun-dark"] .sn-cover-a { background: linear-gradient(135deg, #4b3144, #283c57); }
+  :root[data-theme="fun-dark"] .sn-cover-b { background: linear-gradient(135deg, #274536, #4b4328); }
+  :root[data-theme="fun-dark"] .sn-cover-c { background: linear-gradient(135deg, #382e52, #263f54); }
+  :root[data-theme="fun-dark"] .sn-cover-d { background: linear-gradient(135deg, #4f3a29, #4d2e42); }
+  .sn-kind {
+    position: absolute;
+    top: 0.65rem;
+    right: 0.65rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--color-base-100) 88%, transparent);
+    color: var(--color-base-content);
+    border: 1px solid var(--color-base-300);
+  }
 
-  /* coverage bar */
-  .sn-bar { height: .42rem; border-radius: 999px; background: var(--color-base-300); overflow: hidden; }
-  .sn-bar-fill { height: 100%; border-radius: 999px; background: var(--color-success); transition: width .4s ease; }
+  /* Coverage bar */
+  .sn-bar { height: 0.42rem; border-radius: 999px; background: var(--color-base-300); overflow: hidden; }
+  .sn-bar-fill { height: 100%; border-radius: 999px; background: var(--color-success); transition: width 0.4s ease; }
   .sn-bar-fill-amber { background: var(--color-warning); }
 }
 
-/* View Transitions: zero the cross-fade so route swaps don't show layout-shift
-   ghosting (kept from the prior config). */
+/* View Transitions: zero the cross-fade so route swaps don't show layout-shift ghosting. */
 ::view-transition-old(root),
 ::view-transition-new(root) { animation: none; }

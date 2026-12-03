@@ -170,6 +170,23 @@ input[type=range]{accent-color:var(--color-primary);width:15rem;vertical-align:m
 select,input[type=number]{accent-color:var(--color-primary)}
 bond{display:inline-block}
 a{color:var(--color-primary)}
+/* Tailwind's preflight deliberately removes native control chrome. Restore a clear,
+   theme-aware affordance for raw HTML controls whose authors did not claim styling
+   ownership with a class, inline style, or data-snapshot-unstyled. Pluto commonly
+   places HTML-literal controls below transparent <div> / <bond> wrappers, so this is
+   intentionally descendant-scoped rather than direct-child-scoped. The final :not()
+   prevents the fallback from crossing into an authored component wrapper. */
+:where(pluto-output[data-mime="text/html"]) :where(button,input:not([type]),input[type="button"],input[type="submit"],input[type="reset"],input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  box-sizing:border-box;font:inherit;color:var(--color-base-content);background:var(--color-base-100);border:1px solid var(--color-base-300);border-radius:var(--radius-field,.5rem)
+}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  display:inline-flex;align-items:center;justify-content:center;min-height:2.5rem;padding:.55rem .9rem;font-weight:600;line-height:1.2;cursor:pointer;background:var(--color-primary);color:var(--color-primary-content);border-color:var(--color-primary)
+}
+:where(pluto-output[data-mime="text/html"]) :where(input:not([type]),input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){min-height:2.5rem;padding:.45rem .65rem}
+:where(pluto-output[data-mime="text/html"]) :where(input[type="checkbox"],input[type="radio"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){accent-color:var(--color-primary)}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):hover:not(:disabled){background:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content));border-color:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content))}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):disabled{opacity:.5;cursor:not-allowed}
 /* floating DaisyUI theme picker (test control): swaps <html data-theme>; because the
    ported Pluto output CSS reads DaisyUI --color-* tokens, ONE swap restyles every cell */
 .snap-theme-picker{position:fixed;top:.75rem;left:.75rem;z-index:50;display:flex;align-items:center;gap:.4rem;background:var(--color-base-200);color:var(--color-base-content);border:1px solid var(--color-base-300);border-radius:.6rem;padding:.35rem .55rem;box-shadow:0 1px 4px rgba(0,0,0,.14);font-size:.8rem;line-height:1}
@@ -1996,7 +2013,7 @@ a:visited {
   </header>
   <section></section>
 </nav>
-<script>
+<script data-therapy-rerun>
 (function () {
   function init() {
     var navs = document.querySelectorAll(".plutoui-toc");
@@ -2005,6 +2022,16 @@ a:visited {
       if (nav.__pl_toc_init) return; nav.__pl_toc_init = true;
       var section = nav.querySelector("section");
       var embedded = nav.hasAttribute("data-embedded");
+      var lifecycle = new AbortController();
+      var mutationObserver = null;
+      var timers = [];
+      function later(fn, ms) {
+        var id = setTimeout(function () {
+          timers = timers.filter(function (x) { return x !== id; });
+          if (!lifecycle.signal.aborted) fn();
+        }, ms);
+        timers.push(id); return id;
+      }
       // the notebook root this ToC belongs to (its nearest .snap-notebook, else <main>,
       // else the document) — keeps the heading scan scoped in BOTH contexts.
       var root = (nav.closest && nav.closest(".snap-notebook")) || document.querySelector("main") || document;
@@ -2064,11 +2091,11 @@ a:visited {
           // Two bounded rechecks absorb late font/island layout without
           // continuing to fight a visitor who starts scrolling.
           [0, 150, 900].forEach(function (ms) {
-            setTimeout(function () { requestAnimationFrame(apply); }, ms);
+            later(function () { requestAnimationFrame(apply); }, ms);
           });
         };
         if (document.readyState === "complete") afterLoad();
-        else window.addEventListener("load", afterLoad, { once: true });
+        else window.addEventListener("load", afterLoad, { once: true, signal: lifecycle.signal });
       }
       function intersectionCallback(ixs) {
         var onTop = ixs.filter(function (ix) {
@@ -2087,6 +2114,14 @@ a:visited {
         ? new IntersectionObserver(intersectionCallback, { root: null, threshold: 1, rootMargin: "-15px" }) : null;
       var io2 = "IntersectionObserver" in window
         ? new IntersectionObserver(intersectionCallback, { root: null, threshold: 1, rootMargin: "15px" }) : null;
+      function cleanup() {
+        lifecycle.abort();
+        timers.forEach(clearTimeout); timers = [];
+        io1 && io1.disconnect(); io2 && io2.disconnect();
+        mutationObserver && mutationObserver.disconnect();
+      }
+      window.addEventListener("therapy:router:before-swap", cleanup,
+        { once: true, signal: lifecycle.signal });
 
       // skip rebuilds when the heading set hasn't changed (the heading texts as a
       // fingerprint) — without this the MutationObserver + island re-renders would
@@ -2135,7 +2170,7 @@ a:visited {
       nav.addEventListener("click", function (e) {
         var t = e.target.closest && e.target.closest(".toc-toggle");
         if (t) { e.stopImmediatePropagation(); nav.classList.toggle("hide"); }
-      });
+      }, { signal: lifecycle.signal });
 
       // small-screen auto-hide (PlutoUI thresholds). Embedded ToCs ALSO start hidden
       // so they never float over docs content at rest — hover/click the edge strip.
@@ -2147,28 +2182,31 @@ a:visited {
         if (!nav.__pl_user_toggled) nav.classList.toggle("hide", small || embedded);
       }
       nav.querySelectorAll(".toc-toggle").forEach(function (t) {
-        t.addEventListener("click", function () { nav.__pl_user_toggled = true; });
+        t.addEventListener("click", function () { nav.__pl_user_toggled = true; },
+          { signal: lifecycle.signal });
       });
-      ["resize"].forEach(function (ev) { window.addEventListener(ev, matchListener); });
+      ["resize"].forEach(function (ev) {
+        window.addEventListener(ev, matchListener, { signal: lifecycle.signal });
+      });
       ["wheel", "touchstart"].forEach(function (ev) {
         window.addEventListener(ev, function () {
           hashRestoreCancelled = true; ++hashRestoreToken;
-        }, { passive: true });
+        }, { passive: true, signal: lifecycle.signal });
       });
       window.addEventListener("keydown", function (e) {
         if (["ArrowDown","ArrowUp","PageDown","PageUp","Home","End"," "].indexOf(e.key) >= 0) {
           hashRestoreCancelled = true; ++hashRestoreToken;
         }
-      });
+      }, { signal: lifecycle.signal });
       window.addEventListener("hashchange", function () {
         pendingHash = location.hash ? location.hash.slice(1) : "";
         hashRestoreCancelled = false;
         restoreCollectionHash(getHeaders());
-      });
+      }, { signal: lifecycle.signal });
 
       render();
       // reactive islands mount their output after first paint — rebuild a few times
-      [100, 1000, 3000].forEach(function (ms) { setTimeout(render, ms); });
+      [100, 1000, 3000].forEach(function (ms) { later(render, ms); });
       // and watch the CELLS container for structural changes (island re-renders add
       // output). We observe the cells area, NOT the nav — observing the whole `root`
       // (which CONTAINS this nav) would let our own section.replaceChildren() retrigger
@@ -2179,9 +2217,10 @@ a:visited {
                       (root === document ? null : root);
       if ("MutationObserver" in window && cellsArea && !cellsArea.contains(nav)) {
         var deb = null;
-        new MutationObserver(function () {
-          clearTimeout(deb); deb = setTimeout(render, 200);
-        }).observe(cellsArea, { childList: true, subtree: true });
+        mutationObserver = new MutationObserver(function () {
+          clearTimeout(deb); deb = later(render, 200);
+        });
+        mutationObserver.observe(cellsArea, { childList: true, subtree: true });
       }
       matchListener();
     });
@@ -2192,7 +2231,7 @@ a:visited {
 </script>
 
 <div class="snap-cells">
-<div class="pl-cell"><pluto-output class="rich_output" id="out-04a5c6d4-f8d5-11ed-141a-35481b811ee9"><div class="markdown"><h2 id="Images-as-Lists-of-numbers">Images as Lists of numbers</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-04a5c6d4-f8d5-11ed-141a-35481b811ee9"><div class="markdown"><h2 id="Images-as-Lists-of-numbers">Images as Lists of numbers</h2>
 <p>Hi There&#33; Remember when you were a kid and you used to play with legos? You probably would put tiny pieces of different colors together to form different shapes and elements.</p>
 <p>Well, images in computers work exactly the same way&#33; Each image is made of tiny elements we call <strong>pixels</strong>. Since our computers only understand numbers, these pixels are given to the computer as a list of numbers.</p>
 <p>In the following, we will explore how images can be processed in computer science, and we will introduce a cool tool called <strong>filtering</strong>: a mathematical operation that modifies images by smoothing them, highlighting some parts, and much more.</p>
@@ -2201,10 +2240,10 @@ a:visited {
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">begin
 	using PlutoUI, WasmMakie
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9be00bec-59a5-478b-ada2-854f7a52d66e"><div class="markdown"><p>To keep things simple, we will only deal with black and white images for now. So, for a black and white image, each pixel is a single number between 0 &#40;black&#41; and 1 &#40;white&#41;.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9be00bec-59a5-478b-ada2-854f7a52d66e"><div class="markdown"><p>To keep things simple, we will only deal with black and white images for now. So, for a black and white image, each pixel is a single number between 0 &#40;black&#41; and 1 &#40;white&#41;.</p>
 <p>Try it out&#33; Move the slider around to set the pixel below to get a different shade of gray.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-c4da04ab-f7e0-46fd-b352-e518e4733608"><bond def="g" unique_id="pudauofibliu"><input type='range' min='1' max='21' value='11'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-c4da04ab-f7e0-46fd-b352-e518e4733608"><bond def="g" unique_id="qnbbisgboblq"><input type='range' min='1' max='21' value='11'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2229,17 +2268,17 @@ end</code></pre></div>
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>0.5</output></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind g PlutoUI.Slider(0.0:0.05:1.0; default=0.5, show_value=true)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-96a4b35a-5a3a-4ad0-9ffe-306db46d1c03"></pluto-output><pre class="pl-code"><code class="pl-jl">let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-96a4b35a-5a3a-4ad0-9ffe-306db46d1c03"></pluto-output><pre class="pl-code"><code class="pl-jl">let
 	gv = Float64(g)
 	one = Vector{Float64}(undef, 1)
 	one[1] = gv
 	gray_figure(one, 1, 1; px = 80)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-7b04331a-6bcb-11eb-34fa-1f5b151e5510"><div class="markdown"><h2 id="Our-image:-a-synthetic-scene">Our image: a synthetic scene</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-7b04331a-6bcb-11eb-34fa-1f5b151e5510"><div class="markdown"><h2 id="Our-image:-a-synthetic-scene">Our image: a synthetic scene</h2>
 <p>Now we can fill a grid of pixels and we already have our first image&#33; Rather than load a photo, we <strong>generate</strong> one from mathematics — exactly how movie frames &#40;think Pixar&#41; are made. Our <code>scene&#40;nr, nc&#41;</code> is a grayscale image of concentric <strong>rings</strong> around the centre, plus a soft diagonal <strong>gradient</strong> and a couple of crisp blocks. Every pixel is just a function of its coordinates <code>&#40;i, j&#41;</code>.</p>
 <p>This flat, column-major <code>Vector&#123;Float64&#125;</code> is the &quot;photo&quot; we will filter for the rest of the notebook.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-132f6596-6bc6-11eb-29f1-1b2478c929af"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-132f6596-6bc6-11eb-29f1-1b2478c929af"><div class="pluto-docs-binding">
 <span id="scene">scene</span>
 <div class="markdown"><p>Build a synthetic grayscale image as a flat column-major Vector&#123;Float64&#125; of length nr*nc: concentric rings &#43; a gradient &#43; two crisp blocks.</p>
 
@@ -2272,17 +2311,17 @@ function scene(nr::Int, nc::Int)
 	end
 	return vals
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9fec662f-7cd1-40db-8c45-25423473db6f"><div class="wasmmakie-figure">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9fec662f-7cd1-40db-8c45-25423473db6f"><div class="wasmmakie-figure">
 <canvas id="wasmmakie-2" width="320" height="320"></canvas>
-<script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 (function () {
 function canvas2d_imports(target) {
   const ctx = (target && target.getContext) ? target.getContext('2d') : target;
   const S = { grads: [], buf: '', dash: [], img: null, imgW: 0, imgH: 0, imgI: 0,
-              fonts: ['"TeX Gyre Heros Makie", sans-serif', '"DejaVu Sans", sans-serif', 'monospace'],
+              fonts: ['"TeX Gyre Heros Makie", sans-serif', '"DejaVu Sans", sans-serif', 'monospace', '"Computer Modern", "Latin Modern Roman", Georgia, serif'],
               font: { fam: 0, size: 10, weight: 400, italic: 0 } };
-  const setFont = () => { ctx.font = (S.font.italic ? 'italic ' : '') + S.font.weight + ' ' + S.font.size + 'px ' + S.fonts[S.font.fam]; };
+  const setFont = () => { ctx.font = (S.font.italic ? 'italic ' : '') + S.font.weight + ' ' + S.font.size + 'px ' + (S.fonts[S.font.fam] || S.fonts[0]); };
   return {
     begin_path: () => { ctx.beginPath(); return 0n; },
     close_path: () => { ctx.closePath(); return 0n; },
@@ -2303,6 +2342,8 @@ function canvas2d_imports(target) {
     clip_evenodd: () => { ctx.clip('evenodd'); return 0n; },
     set_fill_rgba: (r, g, b, a) => { ctx.fillStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')'; return 0n; },
     set_stroke_rgba: (r, g, b, a) => { ctx.strokeStyle = 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')'; return 0n; },
+    set_fill_style_str: (s) => { ctx.fillStyle = s; return 0n; },
+    set_stroke_style_str: (s) => { ctx.strokeStyle = s; return 0n; },
     set_line_width: (w) => { ctx.lineWidth = w; return 0n; },
     set_line_cap: (k) => { ctx.lineCap = ['butt', 'round', 'square'][Number(k)]; return 0n; },
     set_line_join: (k) => { ctx.lineJoin = ['miter', 'round', 'bevel'][Number(k)]; return 0n; },
@@ -2310,6 +2351,7 @@ function canvas2d_imports(target) {
     set_global_alpha: (a) => { ctx.globalAlpha = a; return 0n; },
     set_line_dash4: (d1, d2, d3, d4, n) => { ctx.setLineDash([d1, d2, d3, d4].slice(0, Number(n))); return 0n; },
     set_line_dash_offset: (o) => { ctx.lineDashOffset = o; return 0n; },
+    set_line_dash_str: (s) => { ctx.setLineDash(s ? String(s).split(',').map(Number) : []); return 0n; },
     dash_buf_clear: () => { S.dash = []; return 0n; },
     dash_buf_push: (d) => { S.dash.push(d); return 0n; },
     set_line_dash_buf: () => { ctx.setLineDash(S.dash); return 0n; },
@@ -2327,8 +2369,12 @@ function canvas2d_imports(target) {
     set_stroke_gradient: (id) => { ctx.strokeStyle = S.grads[Number(id)]; return 0n; },
     gradient_clear_all: () => { S.grads.length = 0; return 0n; },
     set_font: (fam, size, weight, italic) => { S.font = { fam: Number(fam), size: size, weight: Number(weight), italic: Number(italic) }; setFont(); return 0n; },
+    set_font_str: (s) => { ctx.font = s; return 0n; },
     set_text_align: (k) => { ctx.textAlign = ['left', 'center', 'right'][Number(k)]; return 0n; },
     set_text_baseline: (k) => { ctx.textBaseline = ['alphabetic', 'top', 'middle', 'bottom'][Number(k)]; return 0n; },
+    fill_text_str: (s, x, y) => { ctx.fillText(s, x, y); return 0n; },
+    stroke_text_str: (s, x, y) => { ctx.strokeText(s, x, y); return 0n; },
+    measure_text_str_width: (s) => ctx.measureText(s).width,
     text_buf_clear: () => { S.buf = ''; return 0n; },
     text_buf_push: (cp) => { S.buf += String.fromCodePoint(Number(cp)); return 0n; },
     fill_text_buf: (x, y) => { ctx.fillText(S.buf, x, y); return 0n; },
@@ -2349,6 +2395,72 @@ function canvas2d_imports(target) {
     width: () => ctx.canvas ? ctx.canvas.width : 0,
     height: () => ctx.canvas ? ctx.canvas.height : 0,
     device_pixel_ratio: () => (typeof devicePixelRatio !== 'undefined') ? devicePixelRatio : 1
+  };
+}
+function canvas2d_setup_hidpi(canvas, cssWidth, cssHeight, dpr) {
+  const ratio = dpr || ((typeof devicePixelRatio !== 'undefined') ? devicePixelRatio : 1);
+  const w = Math.max(1, Math.round(cssWidth * ratio));
+  const h = Math.max(1, Math.round(cssHeight * ratio));
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  if (canvas.style) {
+    canvas.style.width = cssWidth + 'px';
+    canvas.style.height = cssHeight + 'px';
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  return ratio;
+}
+function canvas2d_create_back_buffer(width, height) {
+  const w = Math.max(1, Number(width) || 1), h = Math.max(1, Number(height) || 1);
+  const frame = typeof OffscreenCanvas === 'function'
+    ? new OffscreenCanvas(w, h)
+    : document.createElement('canvas');
+  frame.width = w;
+  frame.height = h;
+  return frame;
+}
+function canvas2d_present_frame(front, frame, width, height, token) {
+  const w = Math.max(1, Number(width) || 1), h = Math.max(1, Number(height) || 1);
+  if (front.width !== w) front.width = w;
+  if (front.height !== h) front.height = h;
+  const ctx = front.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // clear + draw execute in one task before the browser paints, so no empty
+  // intermediate frame is observable.
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(frame, 0, 0);
+  front.dataset.wasmmakieDone = '1';
+  front.dataset.wasmmakiePresentation = String(
+    Number(front.dataset.wasmmakiePresentation || 0) + 1);
+  if (token !== undefined) front.dataset.wasmmakieFrame = String(token);
+  return front;
+}
+function canvas2d_frame_presenter(front) {
+  let frame = canvas2d_create_back_buffer(front.width, front.height);
+  let requested = 0, presented = 0, scheduled = false;
+  const sync_size = () => {
+    if (frame.width !== front.width || frame.height !== front.height)
+      frame = canvas2d_create_back_buffer(front.width, front.height);
+  };
+  const present = () => {
+    const token = ++requested;
+    if (!scheduled) {
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        const latest = requested;
+        canvas2d_present_frame(front, frame, frame.width, frame.height, latest);
+        presented = latest;
+      });
+    }
+    return token;
+  };
+  return {
+    get target() { sync_size(); return frame; },
+    present,
+    get requested() { return requested; },
+    get presented() { return presented; },
   };
 }
 async function canvas2d_load_fonts(faces) {
@@ -2404,7 +2516,7 @@ async function canvas2d_load_fonts(faces) {
         throw new Error('replay: arity mismatch for "' + cmd.op + '": expected ' +
           kinds.length + ', got ' + cmd.args.length);
       }
-      const args = cmd.args.map((a, i) => (kinds[i] === 'I64' ? BigInt(a) : a));
+      const args = cmd.args.map((a, i) => (kinds[i] === 'I64' ? BigInt(a) : kinds[i] === 'EXTERNREF' ? String(a) : a));
       imports[cmd.op](...args);
     }
     return commands.length;
@@ -2415,7 +2527,7 @@ async function canvas2d_load_fonts(faces) {
 
 const __canvas = document.getElementById("wasmmakie-2");
 var __draw = function () {
-  replayCommands([{"op":"set_fill_rgba","args":[255.0,255.0,255.0,1.0]},{"op":"fill_rect","args":[0.0,0.0,320.0,320.0]},{"op":"set_fill_rgba","args":[255.0,255.0,255.0,1.0]},{"op":"fill_rect","args":[16.0,16.0,288.0,288.0]},{"op":"set_line_dash4","args":[0.0,0.0,0.0,0.0,0]},{"op":"set_stroke_rgba","args":[0.0,0.0,0.0,0.11999999731779099]},{"op":"set_line_width","args":[1.0]},{"op":"save","args":[]},{"op":"begin_path","args":[]},{"op":"rect","args":[16.0,16.0,288.0,288.0]},{"op":"clip_nonzero","args":[]},{"op":"img_buf_new","args":[72,72]},{"op":"img_buf_push_rgba_b64","args":["SkpK/2pqav+RkZH/s7Oz/8fHx//IyMj/t7e3/5qamv94eHj/W1tb/0hISP9DQ0P/TExM/2FhYf98fHz/mpqa/7S0tP/Hx8f/09PT/9XV1f/Q0ND/xcXF/7a2tv+lpaX/lJSU/4SEhP93d3f/bGxs/2NjY/9dXV3/Wlpa/1dXV/9WVlb/VlZW/1ZWVv9XV1f/V1dX/1hYWP9aWlr/XFxc/15eXv9iYmL/aGho/29vb/95eXn/hoaG/5WVlf+mpqb/ubm5/8vLy//c3Nz/6enp//Dw8P/v7+//5eXl/9PT0/+6urr/n5+f/4WFhf9ycnL/ampq/3Fxcf+FhYX/pKSk/8fHx//m5ub/+fn5//n5+f/n5+f/x8fH/6Ghof+CgoL/aWlp/5GRkf+zs7P/xsbG/8XFxf+xsbH/kZGR/25ubv9SUlL/Q0ND/0NDQ/9TU1P/bW1t/4yMjP+qqqr/wsLC/8/Pz//T09P/zMzM/76+vv+srKz/l5eX/4ODg/9xcXH/Y2Nj/1lZWf9SUlL/UFBQ/1BQUP9SUlL/VVVV/1lZWf9dXV3/YGBg/2NjY/9kZGT/ZWVl/2VlZf9kZGT/YmJi/2BgYP9eXl7/XFxc/1xcXP9dXV3/YmJi/2lpaf91dXX/hYWF/5iYmP+urq7/xMTE/9nZ2f/o6Oj/8PDw/+/v7//i4uL/zMzM/7CwsP+Tk5P/enp6/2xsbP9tbW3/fn5+/5ycnP/AwMD/4uLi//f39//6+vr/6enp/8jIyP+hoaH/jo6O/7Kysv/FxcX/w8PD/62trf+Li4v/Z2dn/0xMTP8/Pz//RUVF/1paWv94eHj/mpqa/7a2tv/Kysr/0dHR/8zMzP+9vb3/qKio/5CQkP95eXn/ZWVl/1dXV/9PT0//TExM/05OTv9TU1P/W1tb/2VlZf9ubm7/eHh4/4CAgP+Hh4f/jY2N/5GRkf+UlJT/lJSU/5SUlP+RkZH/jY2N/4eHh/+BgYH/eXl5/3Fxcf9paWn/YmJi/15eXv9eXl7/Y2Nj/21tbf99fX3/kpKS/6qqqv/ExMT/29vb/+vr6//x8fH/7Ozs/9ra2v+/v7//oKCg/4KCgv9vb2//a2tr/3l5ef+Wlpb/u7u7/9/f3//39/f/+vr6/+np6f/Hx8f/r6+v/8PDw//BwcH/qqqq/4eHh/9iYmL/R0dH/z09Pf9HR0f/YGBg/4KCgv+kpKT/vr6+/83Nzf/Nzc3/wcHB/6urq/+RkZH/dnZ2/2FhYf9RUVH/SkpK/0pKSv9QUFD/W1tb/2lpaf94eHj/h4eH/5aWlv+ioqL/ra2t/7W1tf+8vLz/wcHB/8XFxf/Hx8f/yMjI/8fHx//FxcX/wsLC/729vf+2trb/ra2t/6Kiov+VlZX/h4eH/3p6ev9tbW3/ZGRk/19fX/9hYWH/ampq/3t7e/+SkpL/rq6u/8rKyv/h4eH/7+/v//Hx8f/k5OT/y8vL/6qqqv+Kior/c3Nz/2tra/92dnb/k5OT/7m5uf/e3t7/9/f3//r6+v/n5+f/wcHB/8DAwP+qqqr/hYWF/19fX/9ERET/PDw8/0hISP9kZGT/iIiI/6urq//Dw8P/zc3N/8fHx/+0tLT/mJiY/3t7e/9iYmL/UFBQ/0dHR/9ISEj/UVFR/2FhYf90dHT/iIiI/5ubm/+srKz/urq6/8bGxv/Ozs7/1NTU/9jY2P/b29v/3d3d/97e3v/f39//4ODg/+Dg4P/h4eH/4eHh/9/f3//d3d3/2dnZ/9LS0v/IyMj/u7u7/6ysrP+ampr/iIiI/3Z2dv9paWn/YWFh/2FhYf9sbGz/f39//5ubm/+5ubn/1tbW/+vr6//y8vL/6urq/9PT0/+ysrL/kJCQ/3V1df9ra2v/dXV1/5GRkf+5ubn/39/f//f39//5+fn/wMDA/6urq/+Ghob/X19f/0NDQ/86Ojr/SEhI/2ZmZv+MjIz/r6+v/8XFxf/Ly8v/v7+//6enp/+IiIj/ampq/1NTU/9GRkb/RUVF/09PT/9hYWH/d3d3/4+Pj/+mpqb/ubm5/8fHx//R0dH/19fX/9nZ2f/Y2Nj/1tbW/9TU1P/R0dH/zs7O/83Nzf/MzMz/zc3N/8/Pz//S0tL/1tbW/9vb2//f39//4+Pj/+Xl5f/k5OT/4ODg/9jY2P/Ly8v/urq6/6Wlpf+Pj4//enp6/2lpaf9hYWH/ZGRk/3Jycv+Li4v/qqqq/8vLy//l5eX/8vLy/+7u7v/Z2dn/uLi4/5OTk/93d3f/a2tr/3V1df+Tk5P/u7u7/+Li4v/5+fn/rq6u/4mJif9hYWH/QkJC/zk5Of9GRkb/ZmZm/42Njf+wsLD/xsbG/8jIyP+4uLj/nJyc/3p6ev9dXV3/SUlJ/0JCQv9JSUn/W1tb/3Nzc/+Pj4//qKio/729vf/Ly8v/09PT/9XV1f/S0tL/zMzM/8TExP+6urr/srKy/6qqqv+jo6P/np6e/5ubm/+ampr/m5ub/56env+ioqL/qamp/7Gxsf+6urr/xcXF/9DQ0P/a2tr/4uLi/+bm5v/m5ub/39/f/9LS0v+/v7//p6en/46Ojv93d3f/ZmZm/2FhYf9paWn/f39//56env/BwcH/39/f//Hx8f/w8PD/3Nzc/7u7u/+VlZX/d3d3/2tra/92dnb/lpaW/8DAwP/m5ub/j4+P/2VlZf9ERET/Nzc3/0NDQ/9jY2P/jIyM/7CwsP/FxcX/xcXF/7Kysv+Tk5P/cHBw/1NTU/9DQ0P/QkJC/1BQUP9oaGj/hYWF/6Kiov+6urr/y8vL/9LS0v/R0dH/ysrK/76+vv+vr6//oKCg/5KSkv+Ghob/e3t7/3Nzc/9tbW3/aWlp/2dnZ/9mZmb/Z2dn/2lpaf9tbW3/c3Nz/3p6ev+EhIT/kJCQ/56env+urq7/vr6+/87Ozv/c3Nz/5eXl/+jo6P/i4uL/09PT/729vf+hoaH/hYWF/29vb/9iYmL/ZWVl/3d3d/+VlZX/urq6/9vb2//v7+//8fHx/93d3f+7u7v/k5OT/3V1df9ra2v/eXl5/5ycnP/Hx8f/bGxs/0dHR/82Njb/Pz8//15eXv+Hh4f/ra2t/8PDw//Dw8P/r6+v/42Njf9paWn/TExM/z8/P/9DQ0P/V1dX/3R0dP+VlZX/sbGx/8bGxv/Pz8//zs7O/8TExP+0tLT/oaGh/42Njf97e3v/bGxs/2BgYP9YWFj/U1NT/1BQUP9PT0//Tk5O/09PT/9QUFD/UFBQ/1FRUf9SUlL/VFRU/1dXV/9bW1v/YmJi/2xsbP95eXn/ioqK/56env+zs7P/yMjI/9ra2v/l5eX/6Ojo/+Dg4P/Nzc3/srKy/5OTk/93d3f/ZWVl/2NjY/9ycnL/kJCQ/7a2tv/Z2dn/7+/v//Hx8f/c3Nz/uLi4/5CQkP9zc3P/a2tr/35+fv+kpKT/TU1N/zY2Nv86Ojr/VlZW/4CAgP+oqKj/wcHB/8LCwv+tra3/ioqK/2RkZP9ISEj/PT09/0VFRf9dXV3/fn5+/6CgoP+7u7v/y8vL/87Ozv/ExMT/srKy/5ubm/+Dg4P/bm5u/11dXf9RUVH/S0tL/0lJSf9LS0v/T09P/1RUVP9ZWVn/Xl5e/2FhYf9kZGT/ZGRk/2RkZP9iYmL/X19f/1tbW/9YWFj/VVVV/1VVVf9ZWVn/YGBg/25ubv+AgID/l5eX/7CwsP/Jycn/3d3d/+jo6P/n5+f/2dnZ/7+/v/+fn5//f39//2lpaf9iYmL/b29v/42Njf+0tLT/2dnZ/+/v7//w8PD/2dnZ/7Kysv+Kior/b29v/21tbf+FhYX/ODg4/zU1Nf9NTU3/dnZ2/6Ghof+9vb3/wsLC/66urv+Kior/Y2Nj/0VFRf87Ozv/RUVF/2FhYf+FhYX/qKio/8HBwf/MzMz/yMjI/7e3t/+enp7/goKC/2pqav9WVlb/S0tL/0ZGRv9JSUn/UFBQ/1paWv9mZmb/cnJy/319ff+Ghob/jY2N/5KSkv+VlZX/lpaW/5WVlf+RkZH/i4uL/4SEhP97e3v/cHBw/2ZmZv9dXV3/WFhY/1dXV/9dXV3/ampq/39/f/+ampr/tra2/9HR0f/j4+P/6enp/+Dg4P/IyMj/p6en/4WFhf9ra2v/YmJi/25ubv+NjY3/tra2/9vb2//x8fH/7u7u/9PT0/+qqqr/goKC/2xsbP9xcXH/MTEx/0NDQ/9qamr/l5eX/7i4uP/BwcH/sLCw/42Njf9kZGT/RUVF/zk5Of9FRUX/YmJi/4iIiP+srKz/w8PD/8rKyv/AwMD/qamp/4uLi/9ubm7/V1dX/0hISP9ERET/SUlJ/1RUVP9lZWX/d3d3/4iIiP+ZmZn/pqam/7Gxsf+6urr/wMDA/8TExP/Hx8f/x8fH/8fHx//ExMT/v7+//7m5uf+vr6//o6Oj/5SUlP+EhIT/dHR0/2VlZf9bW1v/WFhY/15eXv9ubm7/h4eH/6ampv/FxcX/3t7e/+np6f/k5OT/zs7O/6ysrP+IiIj/bGxs/2JiYv9vb2//kJCQ/7q6uv/f39//8vLy/+rq6v/Ly8v/oKCg/3p6ev9qamr/OTk5/1xcXP+Kior/sLCw/8DAwP+0tLT/kpKS/2hoaP9GRkb/ODg4/0JCQv9hYWH/iIiI/62trf/ExMT/yMjI/7m5uf+dnZ3/fX19/19fX/9KSkr/QkJC/0VFRf9TU1P/aGho/39/f/+VlZX/qamp/7m5uf/FxcX/zs7O/9PT0//V1dX/19fX/9jY2P/Z2dn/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YGBg/5aWlv+6urr/uLi4/5SUlP9hYWH/PDw8/zg4OP9XV1f/iIiI/7Ozs//FxcX/ubm5/5qamv92dnb/W1tb/0tLS/9FRUX/RkZG/01NTf9fX1//fHx8/6Ghof/CwsL/z8/P/7+/v/+Wlpb/ZmZm/0lJSf9OTk7/dXV1/6mpqf/Pz8//0tLS/7CwsP98fHz/VFRU/1BQUP9zc3P/qamp/9TU1P/a2tr/ubm5/4SEhP9bW1v/V1dX/3p6ev+xsbH/29vb/9/f3/+9vb3/h4eH/2BgYP9eXl7/IyMj/ysrK/9YWFj/jo6O/66urv+mpqb/enp6/0VFRf8oKCj/NDQ0/2NjY/+YmJj/tra2/6qqqv98fHz/SUlJ/y4uLv88PDz/a2tr/6CgoP+8vLz/sLCw/4SEhP9RUVH/NTU1/0BAQP9qamr/np6e/7+/v/+/v7//oaGh/3V1df9QUFD/Pj4+/zw8PP9AQED/QUFB/z4+Pv9CQkL/VlZW/3x8fP+pqan/ycnJ/8vLy/+rq6v/enp6/1BQUP9HR0f/ZWVl/5mZmf/Hx8f/1dXV/7q6uv+Hh4f/Wlpa/01NTf9paWn/n5+f/87Ozv/b29v/v7+//4uLi/9fX1//VFRU/3Nzc/+pqan/1tbW/+Hh4f/CwsL/jY2N/2JiYv9cXFz/ISEh/y0tLf9cXFz/kpKS/6+vr/+ioqL/c3Nz/0BAQP8nJyf/Nzc3/2lpaf+dnZ3/tra2/6SkpP90dHT/QkJC/y0tLf9BQUH/dHR0/6enp/+8vLz/qKio/3d3d/9GRkb/MzMz/0lJSf96enr/rKys/8LCwv+ysrL/hoaG/1dXV/88PDz/Pj4+/1FRUf9iYmL/Y2Nj/1NTU/9CQkL/QkJC/19fX/+Pj4//vb29/87Ozv+6urr/ioqK/1lZWf9FRUX/Wlpa/4yMjP+/v7//1dXV/8HBwf+QkJD/X19f/0xMTP9iYmL/lpaW/8jIyP/b29v/xMTE/5GRkf9iYmL/UlJS/21tbf+ioqL/0tLS/+Hh4f/FxcX/kZGR/2RkZP9aWlr/ICAg/y4uLv9eXl7/k5OT/66urv+fn5//b29v/zw8PP8mJib/OTk5/2xsbP+fn5//tbW1/6CgoP9ubm7/PT09/ywsLP9FRUX/enp6/6urq/+7u7v/oaGh/25ubv9AQED/MzMz/1BQUP+FhYX/tLS0/8HBwf+lpaX/c3Nz/0ZGRv85OTn/T09P/3d3d/+Wlpb/l5eX/3p6ev9TU1P/Pj4+/01NTf97e3v/sLCw/83Nzf/BwcH/lJSU/2BgYP9FRUX/U1NT/4ODg/+4uLj/1NTU/8XFxf+VlZX/YmJi/0tLS/9eXl7/kJCQ/8TExP/a2tr/x8fH/5WVlf9kZGT/UVFR/2lpaf+enp7/z8/P/+Dg4P/Hx8f/lJSU/2VlZf9YWFj/Hx8f/y4uLv9fX1//lJSU/66urv+dnZ3/bGxs/zo6Ov8lJSX/Ojo6/25ubv+goKD/tLS0/52dnf9qamr/Ozs7/ysrK/9HR0f/fHx8/6ysrP+6urr/nZ2d/2lpaf88PDz/MzMz/1NTU/+Kior/tra2/76+vv+dnZ3/aGho/z8/P/87Ozv/X19f/5WVlf+7u7v/vLy8/5eXl/9jY2P/QUFB/0ZGRv9xcXH/qKio/8rKyv/ExMT/mZmZ/2RkZP9FRUX/UFBQ/35+fv+0tLT/0tLS/8bGxv+YmJj/ZGRk/0pKSv9bW1v/jY2N/8HBwf/Z2dn/x8fH/5aWlv9kZGT/UFBQ/2dnZ/+bm5v/zc3N/+Dg4P/IyMj/lJSU/2VlZf9XV1f/Hh4e/y4uLv9eXl7/k5OT/62trf+cnJz/a2tr/zk5Of8kJCT/OTk5/21tbf+fn5//s7Oz/52dnf9qamr/Ojo6/ysrK/9GRkb/e3t7/6urq/+5ubn/nZ2d/2hoaP87Ozv/MjIy/1NTU/+JiYn/tra2/76+vv+dnZ3/Z2dn/z4+Pv86Ojr/Xl5e/5SUlP+7u7v/u7u7/5aWlv9iYmL/QEBA/0VFRf9wcHD/p6en/8nJyf/Dw8P/mJiY/2NjY/9FRUX/T09P/35+fv+0tLT/0dHR/8XFxf+Xl5f/Y2Nj/0pKSv9aWlr/jIyM/8DAwP/Z2dn/x8fH/5WVlf9kZGT/UFBQ/2ZmZv+ampr/zMzM/9/f3//Hx8f/lJSU/2RkZP9XV1f/HR0d/ywsLP9cXFz/kZGR/6ysrP+cnJz/bGxs/zo6Ov8jIyP/Nzc3/2pqav+dnZ3/srKy/56env9ra2v/Ozs7/yoqKv9DQ0P/d3d3/6ioqP+4uLj/n5+f/2tra/89PT3/MTEx/01NTf+Dg4P/sbGx/76+vv+jo6P/cHBw/0RERP83Nzf/TU1N/3V1df+UlJT/lZWV/3d3d/9RUVH/PDw8/0tLS/95eXn/ra2t/8rKyv+/v7//kpKS/15eXv9DQ0P/UVFR/4GBgf+2trb/0dHR/8LCwv+Tk5P/YGBg/0lJSf9bW1v/jo6O/8HBwf/Y2Nj/xMTE/5KSkv9hYWH/T09P/2dnZ/+bm5v/zc3N/97e3v/FxcX/kZGR/2NjY/9WVlb/HR0d/ykpKf9YWFj/jo6O/6urq/+enp7/b29v/zw8PP8jIyP/MzMz/2VlZf+ZmZn/srKy/6CgoP9wcHD/Pj4+/ykpKf89PT3/cHBw/6Ojo/+4uLj/pKSk/3Nzc/9CQkL/Ly8v/0VFRf92dnb/qKio/76+vv+urq7/goKC/1NTU/85OTn/Ojo6/01NTf9eXl7/X19f/09PT/8+Pj7/Pj4+/1tbW/+Li4v/ubm5/8rKyv+2trb/hoaG/1VVVf9BQUH/VlZW/4iIiP+7u7v/0dHR/729vf+MjIz/W1tb/0hISP9eXl7/kpKS/8TExP/X19f/wMDA/42Njf9eXl7/Tk5O/2lpaf+enp7/zs7O/93d3f/BwcH/jY2N/2BgYP9WVlb/Hh4e/yYmJv9SUlL/iIiI/6mpqf+goKD/dHR0/0BAQP8jIyP/Ly8v/11dXf+Tk5P/sLCw/6SkpP93d3f/Q0ND/ykpKf83Nzf/ZmZm/5qamv+3t7f/qqqq/35+fv9LS0v/MDAw/zo6Ov9lZWX/mJiY/7q6uv+6urr/m5ub/29vb/9LS0v/OTk5/zc3N/86Ojr/Ozs7/zk5Of88PDz/UFBQ/3Z2dv+kpKT/xMTE/8bGxv+mpqb/dHR0/0tLS/9CQkL/X19f/5SUlP/CwsL/z8/P/7W1tf+CgoL/VFRU/0hISP9kZGT/mZmZ/8jIyP/V1dX/urq6/4aGhv9ZWVn/T09P/21tbf+jo6P/0dHR/9vb2/+8vLz/h4eH/11dXf9WVlb/Hx8f/yIiIv9LS0v/goKC/6ampv+jo6P/e3t7/0ZGRv8kJCT/Kioq/1RUVP+Kior/ra2t/6mpqf+AgID/S0tL/yoqKv8wMDD/WVlZ/46Ojv+ysrL/sbGx/42Njf9aWlr/NTU1/zExMf9QUFD/gYGB/6ysrP++vr7/srKy/5OTk/9vb2//U1NT/0RERP8+Pj7/Pz8//0ZGRv9XV1f/dXV1/5qamv+7u7v/yMjI/7i4uP+Pj4//X19f/0JCQv9HR0f/bW1t/6Kiov/IyMj/y8vL/6mpqf91dXX/TU1N/0lJSf9sbGz/oqKi/8zMzP/T09P/sbGx/319ff9UVFT/UFBQ/3Nzc/+qqqr/1NTU/9jY2P+1tbX/gICA/1lZWf9XV1f/ISEh/x4eHv9CQkL/eXl5/6Kiov+mpqb/g4OD/05OTv8nJyf/JSUl/0lJSf9/f3//qKio/62trf+Li4v/V1dX/y8vL/8qKir/SkpK/35+fv+qqqr/tra2/52dnf9tbW3/QUFB/y4uLv88PDz/ZGRk/5KSkv+zs7P/vr6+/7Kysv+bm5v/goKC/3BwcP9nZ2f/aGho/3Nzc/+Ghob/oaGh/7m5uf/Gxsb/vr6+/56env9ycnL/S0tL/z4+Pv9TU1P/gYGB/7Kysv/Nzc3/wsLC/5mZmf9mZmb/R0dH/05OTv94eHj/ra2t/9DQ0P/Ozs7/pqam/3Jycv9PT0//U1NT/3t7e/+ysrL/1tbW/9TU1P+tra3/eHh4/1VVVf9aWlr/JSUl/xsbG/85OTn/bm5u/5ycnP+oqKj/i4uL/1hYWP8sLCz/ISEh/z09Pf9ycnL/oKCg/6+vr/+Xl5f/ZmZm/zg4OP8mJib/Ozs7/2pqav+bm5v/tbW1/6urq/+EhIT/VVVV/zQ0NP8vLy//R0dH/29vb/+YmJj/s7Oz/76+vv+6urr/rq6u/6Ojo/+dnZ3/nZ2d/6Wlpf+ysrL/v7+//8XFxf+8vLz/oqKi/3t7e/9UVFT/Pj4+/0RERP9nZ2f/mJiY/8HBwf/MzMz/tLS0/4WFhf9XV1f/RERE/1dXV/+Ghob/ubm5/9PT0//FxcX/mZmZ/2ZmZv9LS0v/WFhY/4aGhv+6urr/2NjY/87Ozv+ioqL/bm5u/1JSUv9dXV3/Kysr/xkZGf8vLy//YmJi/5OTk/+oqKj/lZWV/2VlZf80NDT/Hx8f/zIyMv9hYWH/lJSU/66urv+ioqL/d3d3/0VFRf8oKCj/Li4u/1RUVP+Hh4f/ra2t/7S0tP+cnJz/cHBw/0ZGRv8vLy//MjIy/0tLS/9vb2//kpKS/6ysrP+6urr/vr6+/76+vv++vr7/vr6+/8HBwf/CwsL/v7+//7Ozs/+bm5v/eXl5/1dXV/8/Pz//Pj4+/1dXV/+Dg4P/sLCw/8rKyv/ExMT/n5+f/29vb/9KSkr/RUVF/2RkZP+YmJj/xMTE/9LS0v+5ubn/iIiI/1paWv9JSUn/YGBg/5KSkv/ExMT/2dnZ/8bGxv+Wlpb/ZWVl/1BQUP9jY2P/MzMz/xkZGf8mJib/VFRU/4iIiP+mpqb/nZ2d/3Nzc/9AQED/ISEh/ycnJ/9QUFD/hISE/6ioqP+qqqr/iYmJ/1hYWP8wMDD/JiYm/z8/P/9tbW3/m5ub/7S0tP+urq7/j4+P/2RkZP9AQED/Li4u/zIyMv9HR0f/ZGRk/4GBgf+YmJj/qKio/7Gxsf+2trb/tra2/7S0tP+srKz/np6e/4iIiP9tbW3/UVFR/z4+Pv87Ozv/T09P/3V1df+hoaH/wsLC/8nJyf+ysrL/hoaG/1lZWf9CQkL/Tk5O/3d3d/+qqqr/zMzM/8zMzP+pqan/d3d3/1BQUP9LS0v/bGxs/6CgoP/MzMz/19fX/7q6uv+Hh4f/W1tb/1BQUP9sbGz/Pj4+/xsbG/8eHh7/RUVF/3p6ev+goKD/o6Oj/4KCgv9PT0//Jycn/yAgIP8+Pj7/cHBw/52dnf+urq7/m5ub/25ubv9AQED/JiYm/y0tLf9RUVH/gICA/6ampv+1tbX/qKio/4eHh/9gYGD/QEBA/y8vL/8vLy//PDw8/1BQUP9lZWX/dnZ2/4ODg/+JiYn/ioqK/4WFhf96enr/ampq/1dXV/9FRUX/OTk5/zs7O/9NTU3/b29v/5iYmP+6urr/ycnJ/7y8vP+Xl5f/aWlp/0hISP9CQkL/Xl5e/42Njf+7u7v/0NDQ/8HBwf+VlZX/ZWVl/0lJSf9RUVH/e3t7/6+vr//S0tL/0dHR/6ysrP94eHj/U1NT/1JSUv93d3f/TExM/yIiIv8YGBj/NTU1/2lpaf+Wlpb/pqam/5CQkP9hYWH/MzMz/x4eHv8tLS3/WVlZ/4uLi/+qqqr/qKio/4aGhv9XV1f/MTEx/yUlJf83Nzf/X19f/4yMjP+srKz/tLS0/6ampv+Hh4f/ZGRk/0ZGRv80NDT/Li4u/zExMf86Ojr/RUVF/01NTf9TU1P/U1NT/1BQUP9JSUn/QEBA/zg4OP82Njb/Pj4+/1JSUv9ycnL/lpaW/7e3t//Hx8f/wMDA/6Kiov93d3f/UFBQ/z8/P/9NTU3/dXV1/6Wlpf/IyMj/zMzM/6+vr/9/f3//VFRU/0ZGRv9dXV3/jY2N/76+vv/V1dX/x8fH/5ubm/9paWn/Tk5O/1lZWf+EhIT/W1tb/ywsLP8WFhb/Jycn/1VVVf+IiIj/pKSk/5ycnP91dXX/Q0ND/yIiIv8hISH/QkJC/3R0dP+enp7/ra2t/5ubm/9zc3P/RkZG/ykpKf8nJyf/QEBA/2lpaf+SkpL/ra2t/7S0tP+oqKj/j4+P/3BwcP9VVVX/QUFB/zU1Nf8wMDD/Ly8v/zExMf8yMjL/MzMz/zMzM/8zMzP/NTU1/zw8PP9JSUn/X19f/3x8fP+cnJz/t7e3/8XFxf/AwMD/pqam/35+fv9XV1f/QEBA/0NDQ/9iYmL/kJCQ/7u7u//Ozs7/wMDA/5eXl/9oaGj/SUlJ/0tLS/9ubm7/oaGh/8rKyv/T09P/ubm5/4iIiP9bW1v/TExM/2NjY/+UlJT/bGxs/zo6Ov8ZGRn/HBwc/0FBQf91dXX/nJyc/6SkpP+IiIj/WVlZ/y4uLv/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/kpKS/6ysrP+1tbX/rq6u/5ycnP+EhIT/bW1t/1paWv9LS0v/QkJC/z09Pf87Ozv/PDw8/0BAQP9GRkb/UVFR/2FhYf92dnb/j4+P/6ioqP+8vLz/xMTE/7y8vP+kpKT/gICA/1tbW/9BQUH/Pj4+/1VVVf9/f3//rKys/8jIyP/IyMj/q6ur/3x8fP9TU1P/RERE/1ZWVv+Dg4P/tLS0/9HR0f/Ly8v/pqam/3R0dP9QUFD/T09P/3Fxcf+lpaX/fX19/0xMTP8iIiL/FhYW/y8vL/9fX1//jo6O/6Wlpf+ZmZn/cHBw/0FBQf/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/aWlp/4yMjP+mpqb/tLS0/7S0tP+rq6v/nZ2d/42Njf9+fn7/c3Nz/2tra/9oaGj/aWlp/25ubv93d3f/hISE/5SUlP+lpaX/tbW1/8DAwP/BwcH/tbW1/52dnf97e3v/WVlZ/0FBQf88PDz/Tk5O/3Nzc/+fn5//wcHB/8vLy/+3t7f/jo6O/2JiYv9FRUX/SEhI/2pqav+bm5v/xMTE/9LS0v+9vb3/j4+P/2FhYf9KSkr/V1dX/4ODg/+2trb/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"]},{"op":"set_image_smoothing","args":[0]},{"op":"save","args":[]},{"op":"translate","args":[16.0,304.0]},{"op":"scale_xy","args":[4.0,-4.0]},{"op":"draw_image_buf","args":[0.0,0.0,72.0,72.0]},{"op":"restore","args":[]},{"op":"restore","args":[]},{"op":"set_stroke_rgba","args":[0.0,0.0,0.0,1.0]},{"op":"set_line_width","args":[1.0]},{"op":"set_line_dash4","args":[0.0,0.0,0.0,0.0,0]}], __canvas, canvas2d_imports, {"begin_path":[],"close_path":[],"move_to":["F64","F64"],"line_to":["F64","F64"],"bezier_curve_to":["F64","F64","F64","F64","F64","F64"],"quadratic_curve_to":["F64","F64","F64","F64"],"arc":["F64","F64","F64","F64","F64","I64"],"ellipse":["F64","F64","F64","F64","F64","F64","F64","I64"],"rect":["F64","F64","F64","F64"],"fill_nonzero":[],"fill_evenodd":[],"stroke":[],"fill_rect":["F64","F64","F64","F64"],"stroke_rect":["F64","F64","F64","F64"],"clear_rect":["F64","F64","F64","F64"],"clip_nonzero":[],"clip_evenodd":[],"set_fill_rgba":["F64","F64","F64","F64"],"set_stroke_rgba":["F64","F64","F64","F64"],"set_line_width":["F64"],"set_line_cap":["I64"],"set_line_join":["I64"],"set_miter_limit":["F64"],"set_global_alpha":["F64"],"set_line_dash4":["F64","F64","F64","F64","I64"],"set_line_dash_offset":["F64"],"dash_buf_clear":[],"dash_buf_push":["F64"],"set_line_dash_buf":[],"save":[],"restore":[],"translate":["F64","F64"],"scale_xy":["F64","F64"],"rotate":["F64"],"transform":["F64","F64","F64","F64","F64","F64"],"set_transform":["F64","F64","F64","F64","F64","F64"],"reset_transform":[],"gradient_linear_new":["F64","F64","F64","F64"],"gradient_add_stop":["I64","F64","F64","F64","F64","F64"],"set_fill_gradient":["I64"],"set_stroke_gradient":["I64"],"gradient_clear_all":[],"set_font":["I64","F64","I64","I64"],"set_text_align":["I64"],"set_text_baseline":["I64"],"text_buf_clear":[],"text_buf_push":["I64"],"fill_text_buf":["F64","F64"],"fill_text_char":["I64","F64","F64"],"measure_text_buf_width":[],"measure_text_buf_ascent":[],"measure_text_buf_descent":[],"measure_text_buf_left":[],"measure_text_buf_right":[],"measure_text_buf_font_ascent":[],"measure_text_buf_font_descent":[],"img_buf_new":["I64","I64"],"img_buf_push_rgba":["I64","I64","I64","I64"],"put_image_buf":["F64","F64"],"draw_image_buf":["F64","F64","F64","F64"],"set_image_smoothing":["I64"],"set_global_composite":["I64"],"width":[],"height":[],"device_pixel_ratio":[]});
+  replayCommands([{"op":"set_fill_rgba","args":[255.0,255.0,255.0,1.0]},{"op":"fill_rect","args":[0.0,0.0,320.0,320.0]},{"op":"set_fill_rgba","args":[255.0,255.0,255.0,1.0]},{"op":"fill_rect","args":[16.0,16.0,288.0,288.0]},{"op":"set_line_dash4","args":[0.0,0.0,0.0,0.0,0]},{"op":"save","args":[]},{"op":"begin_path","args":[]},{"op":"rect","args":[16.0,16.0,288.0,288.0]},{"op":"clip_nonzero","args":[]},{"op":"img_buf_new","args":[72,72]},{"op":"img_buf_push_rgba_b64","args":["SkpK/2pqav+RkZH/s7Oz/8fHx//IyMj/t7e3/5qamv94eHj/W1tb/0hISP9DQ0P/TExM/2FhYf98fHz/mpqa/7S0tP/Hx8f/09PT/9XV1f/Q0ND/xcXF/7a2tv+lpaX/lJSU/4SEhP93d3f/bGxs/2NjY/9dXV3/Wlpa/1dXV/9WVlb/VlZW/1ZWVv9XV1f/V1dX/1hYWP9aWlr/XFxc/15eXv9iYmL/aGho/29vb/95eXn/hoaG/5WVlf+mpqb/ubm5/8vLy//c3Nz/6enp//Dw8P/v7+//5eXl/9PT0/+6urr/n5+f/4WFhf9ycnL/ampq/3Fxcf+FhYX/pKSk/8fHx//m5ub/+fn5//n5+f/n5+f/x8fH/6Ghof+CgoL/aWlp/5GRkf+zs7P/xsbG/8XFxf+xsbH/kZGR/25ubv9SUlL/Q0ND/0NDQ/9TU1P/bW1t/4yMjP+qqqr/wsLC/8/Pz//T09P/zMzM/76+vv+srKz/l5eX/4ODg/9xcXH/Y2Nj/1lZWf9SUlL/UFBQ/1BQUP9SUlL/VVVV/1lZWf9dXV3/YGBg/2NjY/9kZGT/ZWVl/2VlZf9kZGT/YmJi/2BgYP9eXl7/XFxc/1xcXP9dXV3/YmJi/2lpaf91dXX/hYWF/5iYmP+urq7/xMTE/9nZ2f/o6Oj/8PDw/+/v7//i4uL/zMzM/7CwsP+Tk5P/enp6/2xsbP9tbW3/fn5+/5ycnP/AwMD/4uLi//f39//6+vr/6enp/8jIyP+hoaH/jo6O/7Kysv/FxcX/w8PD/62trf+Li4v/Z2dn/0xMTP8/Pz//RUVF/1paWv94eHj/mpqa/7a2tv/Kysr/0dHR/8zMzP+9vb3/qKio/5CQkP95eXn/ZWVl/1dXV/9PT0//TExM/05OTv9TU1P/W1tb/2VlZf9ubm7/eHh4/4CAgP+Hh4f/jY2N/5GRkf+UlJT/lJSU/5SUlP+RkZH/jY2N/4eHh/+BgYH/eXl5/3Fxcf9paWn/YmJi/15eXv9eXl7/Y2Nj/21tbf99fX3/kpKS/6qqqv/ExMT/29vb/+vr6//x8fH/7Ozs/9ra2v+/v7//oKCg/4KCgv9vb2//a2tr/3l5ef+Wlpb/u7u7/9/f3//39/f/+vr6/+np6f/Hx8f/r6+v/8PDw//BwcH/qqqq/4eHh/9iYmL/R0dH/z09Pf9HR0f/YGBg/4KCgv+kpKT/vr6+/83Nzf/Nzc3/wcHB/6urq/+RkZH/dnZ2/2FhYf9RUVH/SkpK/0pKSv9QUFD/W1tb/2lpaf94eHj/h4eH/5aWlv+ioqL/ra2t/7W1tf+8vLz/wcHB/8XFxf/Hx8f/yMjI/8fHx//FxcX/wsLC/729vf+2trb/ra2t/6Kiov+VlZX/h4eH/3p6ev9tbW3/ZGRk/19fX/9hYWH/ampq/3t7e/+SkpL/rq6u/8rKyv/h4eH/7+/v//Hx8f/k5OT/y8vL/6qqqv+Kior/c3Nz/2tra/92dnb/k5OT/7m5uf/e3t7/9/f3//r6+v/n5+f/wcHB/8DAwP+qqqr/hYWF/19fX/9ERET/PDw8/0hISP9kZGT/iIiI/6urq//Dw8P/zc3N/8fHx/+0tLT/mJiY/3t7e/9iYmL/UFBQ/0dHR/9ISEj/UVFR/2FhYf90dHT/iIiI/5ubm/+srKz/urq6/8bGxv/Ozs7/1NTU/9jY2P/b29v/3d3d/97e3v/f39//4ODg/+Dg4P/h4eH/4eHh/9/f3//d3d3/2dnZ/9LS0v/IyMj/u7u7/6ysrP+ampr/iIiI/3Z2dv9paWn/YWFh/2FhYf9sbGz/f39//5ubm/+5ubn/1tbW/+vr6//y8vL/6urq/9PT0/+ysrL/kJCQ/3V1df9ra2v/dXV1/5GRkf+5ubn/39/f//f39//5+fn/wMDA/6urq/+Ghob/X19f/0NDQ/86Ojr/SEhI/2ZmZv+MjIz/r6+v/8XFxf/Ly8v/v7+//6enp/+IiIj/ampq/1NTU/9GRkb/RUVF/09PT/9hYWH/d3d3/4+Pj/+mpqb/ubm5/8fHx//R0dH/19fX/9nZ2f/Y2Nj/1tbW/9TU1P/R0dH/zs7O/83Nzf/MzMz/zc3N/8/Pz//S0tL/1tbW/9vb2//f39//4+Pj/+Xl5f/k5OT/4ODg/9jY2P/Ly8v/urq6/6Wlpf+Pj4//enp6/2lpaf9hYWH/ZGRk/3Jycv+Li4v/qqqq/8vLy//l5eX/8vLy/+7u7v/Z2dn/uLi4/5OTk/93d3f/a2tr/3V1df+Tk5P/u7u7/+Li4v/5+fn/rq6u/4mJif9hYWH/QkJC/zk5Of9GRkb/ZmZm/42Njf+wsLD/xsbG/8jIyP+4uLj/nJyc/3p6ev9dXV3/SUlJ/0JCQv9JSUn/W1tb/3Nzc/+Pj4//qKio/729vf/Ly8v/09PT/9XV1f/S0tL/zMzM/8TExP+6urr/srKy/6qqqv+jo6P/np6e/5ubm/+ampr/m5ub/56env+ioqL/qamp/7Gxsf+6urr/xcXF/9DQ0P/a2tr/4uLi/+bm5v/m5ub/39/f/9LS0v+/v7//p6en/46Ojv93d3f/ZmZm/2FhYf9paWn/f39//56env/BwcH/39/f//Hx8f/w8PD/3Nzc/7u7u/+VlZX/d3d3/2tra/92dnb/lpaW/8DAwP/m5ub/j4+P/2VlZf9ERET/Nzc3/0NDQ/9jY2P/jIyM/7CwsP/FxcX/xcXF/7Kysv+Tk5P/cHBw/1NTU/9DQ0P/QkJC/1BQUP9oaGj/hYWF/6Kiov+6urr/y8vL/9LS0v/R0dH/ysrK/76+vv+vr6//oKCg/5KSkv+Ghob/e3t7/3Nzc/9tbW3/aWlp/2dnZ/9mZmb/Z2dn/2lpaf9tbW3/c3Nz/3p6ev+EhIT/kJCQ/56env+urq7/vr6+/87Ozv/c3Nz/5eXl/+jo6P/i4uL/09PT/729vf+hoaH/hYWF/29vb/9iYmL/ZWVl/3d3d/+VlZX/urq6/9vb2//v7+//8fHx/93d3f+7u7v/k5OT/3V1df9ra2v/eXl5/5ycnP/Hx8f/bGxs/0dHR/82Njb/Pz8//15eXv+Hh4f/ra2t/8PDw//Dw8P/r6+v/42Njf9paWn/TExM/z8/P/9DQ0P/V1dX/3R0dP+VlZX/sbGx/8bGxv/Pz8//zs7O/8TExP+0tLT/oaGh/42Njf97e3v/bGxs/2BgYP9YWFj/U1NT/1BQUP9PT0//Tk5O/09PT/9QUFD/UFBQ/1FRUf9SUlL/VFRU/1dXV/9bW1v/YmJi/2xsbP95eXn/ioqK/56env+zs7P/yMjI/9ra2v/l5eX/6Ojo/+Dg4P/Nzc3/srKy/5OTk/93d3f/ZWVl/2NjY/9ycnL/kJCQ/7a2tv/Z2dn/7+/v//Hx8f/c3Nz/uLi4/5CQkP9zc3P/a2tr/35+fv+kpKT/TU1N/zY2Nv86Ojr/VlZW/4CAgP+oqKj/wcHB/8LCwv+tra3/ioqK/2RkZP9ISEj/PT09/0VFRf9dXV3/fn5+/6CgoP+7u7v/y8vL/87Ozv/ExMT/srKy/5ubm/+Dg4P/bm5u/11dXf9RUVH/S0tL/0lJSf9LS0v/T09P/1RUVP9ZWVn/Xl5e/2FhYf9kZGT/ZGRk/2RkZP9iYmL/X19f/1tbW/9YWFj/VVVV/1VVVf9ZWVn/YGBg/25ubv+AgID/l5eX/7CwsP/Jycn/3d3d/+jo6P/n5+f/2dnZ/7+/v/+fn5//f39//2lpaf9iYmL/b29v/42Njf+0tLT/2dnZ/+/v7//w8PD/2dnZ/7Kysv+Kior/b29v/21tbf+FhYX/ODg4/zU1Nf9NTU3/dnZ2/6Ghof+9vb3/wsLC/66urv+Kior/Y2Nj/0VFRf87Ozv/RUVF/2FhYf+FhYX/qKio/8HBwf/MzMz/yMjI/7e3t/+enp7/goKC/2pqav9WVlb/S0tL/0ZGRv9JSUn/UFBQ/1paWv9mZmb/cnJy/319ff+Ghob/jY2N/5KSkv+VlZX/lpaW/5WVlf+RkZH/i4uL/4SEhP97e3v/cHBw/2ZmZv9dXV3/WFhY/1dXV/9dXV3/ampq/39/f/+ampr/tra2/9HR0f/j4+P/6enp/+Dg4P/IyMj/p6en/4WFhf9ra2v/YmJi/25ubv+NjY3/tra2/9vb2//x8fH/7u7u/9PT0/+qqqr/goKC/2xsbP9xcXH/MTEx/0NDQ/9qamr/l5eX/7i4uP/BwcH/sLCw/42Njf9kZGT/RUVF/zk5Of9FRUX/YmJi/4iIiP+srKz/w8PD/8rKyv/AwMD/qamp/4uLi/9ubm7/V1dX/0hISP9ERET/SUlJ/1RUVP9lZWX/d3d3/4iIiP+ZmZn/pqam/7Gxsf+6urr/wMDA/8TExP/Hx8f/x8fH/8fHx//ExMT/v7+//7m5uf+vr6//o6Oj/5SUlP+EhIT/dHR0/2VlZf9bW1v/WFhY/15eXv9ubm7/h4eH/6ampv/FxcX/3t7e/+np6f/k5OT/zs7O/6ysrP+IiIj/bGxs/2JiYv9vb2//kJCQ/7q6uv/f39//8vLy/+rq6v/Ly8v/oKCg/3p6ev9qamr/OTk5/1xcXP+Kior/sLCw/8DAwP+0tLT/kpKS/2hoaP9GRkb/ODg4/0JCQv9hYWH/iIiI/62trf/ExMT/yMjI/7m5uf+dnZ3/fX19/19fX/9KSkr/QkJC/0VFRf9TU1P/aGho/39/f/+VlZX/qamp/7m5uf/FxcX/zs7O/9PT0//V1dX/19fX/9jY2P/Z2dn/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YGBg/5aWlv+6urr/uLi4/5SUlP9hYWH/PDw8/zg4OP9XV1f/iIiI/7Ozs//FxcX/ubm5/5qamv92dnb/W1tb/0tLS/9FRUX/RkZG/01NTf9fX1//fHx8/6Ghof/CwsL/z8/P/7+/v/+Wlpb/ZmZm/0lJSf9OTk7/dXV1/6mpqf/Pz8//0tLS/7CwsP98fHz/VFRU/1BQUP9zc3P/qamp/9TU1P/a2tr/ubm5/4SEhP9bW1v/V1dX/3p6ev+xsbH/29vb/9/f3/+9vb3/h4eH/2BgYP9eXl7/IyMj/ysrK/9YWFj/jo6O/66urv+mpqb/enp6/0VFRf8oKCj/NDQ0/2NjY/+YmJj/tra2/6qqqv98fHz/SUlJ/y4uLv88PDz/a2tr/6CgoP+8vLz/sLCw/4SEhP9RUVH/NTU1/0BAQP9qamr/np6e/7+/v/+/v7//oaGh/3V1df9QUFD/Pj4+/zw8PP9AQED/QUFB/z4+Pv9CQkL/VlZW/3x8fP+pqan/ycnJ/8vLy/+rq6v/enp6/1BQUP9HR0f/ZWVl/5mZmf/Hx8f/1dXV/7q6uv+Hh4f/Wlpa/01NTf9paWn/n5+f/87Ozv/b29v/v7+//4uLi/9fX1//VFRU/3Nzc/+pqan/1tbW/+Hh4f/CwsL/jY2N/2JiYv9cXFz/ISEh/y0tLf9cXFz/kpKS/6+vr/+ioqL/c3Nz/0BAQP8nJyf/Nzc3/2lpaf+dnZ3/tra2/6SkpP90dHT/QkJC/y0tLf9BQUH/dHR0/6enp/+8vLz/qKio/3d3d/9GRkb/MzMz/0lJSf96enr/rKys/8LCwv+ysrL/hoaG/1dXV/88PDz/Pj4+/1FRUf9iYmL/Y2Nj/1NTU/9CQkL/QkJC/19fX/+Pj4//vb29/87Ozv+6urr/ioqK/1lZWf9FRUX/Wlpa/4yMjP+/v7//1dXV/8HBwf+QkJD/X19f/0xMTP9iYmL/lpaW/8jIyP/b29v/xMTE/5GRkf9iYmL/UlJS/21tbf+ioqL/0tLS/+Hh4f/FxcX/kZGR/2RkZP9aWlr/ICAg/y4uLv9eXl7/k5OT/66urv+fn5//b29v/zw8PP8mJib/OTk5/2xsbP+fn5//tbW1/6CgoP9ubm7/PT09/ywsLP9FRUX/enp6/6urq/+7u7v/oaGh/25ubv9AQED/MzMz/1BQUP+FhYX/tLS0/8HBwf+lpaX/c3Nz/0ZGRv85OTn/T09P/3d3d/+Wlpb/l5eX/3p6ev9TU1P/Pj4+/01NTf97e3v/sLCw/83Nzf/BwcH/lJSU/2BgYP9FRUX/U1NT/4ODg/+4uLj/1NTU/8XFxf+VlZX/YmJi/0tLS/9eXl7/kJCQ/8TExP/a2tr/x8fH/5WVlf9kZGT/UVFR/2lpaf+enp7/z8/P/+Dg4P/Hx8f/lJSU/2VlZf9YWFj/Hx8f/y4uLv9fX1//lJSU/66urv+dnZ3/bGxs/zo6Ov8lJSX/Ojo6/25ubv+goKD/tLS0/52dnf9qamr/Ozs7/ysrK/9HR0f/fHx8/6ysrP+6urr/nZ2d/2lpaf88PDz/MzMz/1NTU/+Kior/tra2/76+vv+dnZ3/aGho/z8/P/87Ozv/X19f/5WVlf+7u7v/vLy8/5eXl/9jY2P/QUFB/0ZGRv9xcXH/qKio/8rKyv/ExMT/mZmZ/2RkZP9FRUX/UFBQ/35+fv+0tLT/0tLS/8bGxv+YmJj/ZGRk/0pKSv9bW1v/jY2N/8HBwf/Z2dn/x8fH/5aWlv9kZGT/UFBQ/2dnZ/+bm5v/zc3N/+Dg4P/IyMj/lJSU/2VlZf9XV1f/Hh4e/y4uLv9eXl7/k5OT/62trf+cnJz/a2tr/zk5Of8kJCT/OTk5/21tbf+fn5//s7Oz/52dnf9qamr/Ojo6/ysrK/9GRkb/e3t7/6urq/+5ubn/nZ2d/2hoaP87Ozv/MjIy/1NTU/+JiYn/tra2/76+vv+dnZ3/Z2dn/z4+Pv86Ojr/Xl5e/5SUlP+7u7v/u7u7/5aWlv9iYmL/QEBA/0VFRf9wcHD/p6en/8nJyf/Dw8P/mJiY/2NjY/9FRUX/T09P/35+fv+0tLT/0dHR/8XFxf+Xl5f/Y2Nj/0pKSv9aWlr/jIyM/8DAwP/Z2dn/x8fH/5WVlf9kZGT/UFBQ/2ZmZv+ampr/zMzM/9/f3//Hx8f/lJSU/2RkZP9XV1f/HR0d/ywsLP9cXFz/kZGR/6ysrP+cnJz/bGxs/zo6Ov8jIyP/Nzc3/2pqav+dnZ3/srKy/56env9ra2v/Ozs7/yoqKv9DQ0P/d3d3/6ioqP+4uLj/n5+f/2tra/89PT3/MTEx/01NTf+Dg4P/sbGx/76+vv+jo6P/cHBw/0RERP83Nzf/TU1N/3V1df+UlJT/lZWV/3d3d/9RUVH/PDw8/0tLS/95eXn/ra2t/8rKyv+/v7//kpKS/15eXv9DQ0P/UVFR/4GBgf+2trb/0dHR/8LCwv+Tk5P/YGBg/0lJSf9bW1v/jo6O/8HBwf/Y2Nj/xMTE/5KSkv9hYWH/T09P/2dnZ/+bm5v/zc3N/97e3v/FxcX/kZGR/2NjY/9WVlb/HR0d/ykpKf9YWFj/jo6O/6urq/+enp7/b29v/zw8PP8jIyP/MzMz/2VlZf+ZmZn/srKy/6CgoP9wcHD/Pj4+/ykpKf89PT3/cHBw/6Ojo/+4uLj/pKSk/3Nzc/9CQkL/Ly8v/0VFRf92dnb/qKio/76+vv+urq7/goKC/1NTU/85OTn/Ojo6/01NTf9eXl7/X19f/09PT/8+Pj7/Pj4+/1tbW/+Li4v/ubm5/8rKyv+2trb/hoaG/1VVVf9BQUH/VlZW/4iIiP+7u7v/0dHR/729vf+MjIz/W1tb/0hISP9eXl7/kpKS/8TExP/X19f/wMDA/42Njf9eXl7/Tk5O/2lpaf+enp7/zs7O/93d3f/BwcH/jY2N/2BgYP9WVlb/Hh4e/yYmJv9SUlL/iIiI/6mpqf+goKD/dHR0/0BAQP8jIyP/Ly8v/11dXf+Tk5P/sLCw/6SkpP93d3f/Q0ND/ykpKf83Nzf/ZmZm/5qamv+3t7f/qqqq/35+fv9LS0v/MDAw/zo6Ov9lZWX/mJiY/7q6uv+6urr/m5ub/29vb/9LS0v/OTk5/zc3N/86Ojr/Ozs7/zk5Of88PDz/UFBQ/3Z2dv+kpKT/xMTE/8bGxv+mpqb/dHR0/0tLS/9CQkL/X19f/5SUlP/CwsL/z8/P/7W1tf+CgoL/VFRU/0hISP9kZGT/mZmZ/8jIyP/V1dX/urq6/4aGhv9ZWVn/T09P/21tbf+jo6P/0dHR/9vb2/+8vLz/h4eH/11dXf9WVlb/Hx8f/yIiIv9LS0v/goKC/6ampv+jo6P/e3t7/0ZGRv8kJCT/Kioq/1RUVP+Kior/ra2t/6mpqf+AgID/S0tL/yoqKv8wMDD/WVlZ/46Ojv+ysrL/sbGx/42Njf9aWlr/NTU1/zExMf9QUFD/gYGB/6ysrP++vr7/srKy/5OTk/9vb2//U1NT/0RERP8+Pj7/Pz8//0ZGRv9XV1f/dXV1/5qamv+7u7v/yMjI/7i4uP+Pj4//X19f/0JCQv9HR0f/bW1t/6Kiov/IyMj/y8vL/6mpqf91dXX/TU1N/0lJSf9sbGz/oqKi/8zMzP/T09P/sbGx/319ff9UVFT/UFBQ/3Nzc/+qqqr/1NTU/9jY2P+1tbX/gICA/1lZWf9XV1f/ISEh/x4eHv9CQkL/eXl5/6Kiov+mpqb/g4OD/05OTv8nJyf/JSUl/0lJSf9/f3//qKio/62trf+Li4v/V1dX/y8vL/8qKir/SkpK/35+fv+qqqr/tra2/52dnf9tbW3/QUFB/y4uLv88PDz/ZGRk/5KSkv+zs7P/vr6+/7Kysv+bm5v/goKC/3BwcP9nZ2f/aGho/3Nzc/+Ghob/oaGh/7m5uf/Gxsb/vr6+/56env9ycnL/S0tL/z4+Pv9TU1P/gYGB/7Kysv/Nzc3/wsLC/5mZmf9mZmb/R0dH/05OTv94eHj/ra2t/9DQ0P/Ozs7/pqam/3Jycv9PT0//U1NT/3t7e/+ysrL/1tbW/9TU1P+tra3/eHh4/1VVVf9aWlr/JSUl/xsbG/85OTn/bm5u/5ycnP+oqKj/i4uL/1hYWP8sLCz/ISEh/z09Pf9ycnL/oKCg/6+vr/+Xl5f/ZmZm/zg4OP8mJib/Ozs7/2pqav+bm5v/tbW1/6urq/+EhIT/VVVV/zQ0NP8vLy//R0dH/29vb/+YmJj/s7Oz/76+vv+6urr/rq6u/6Ojo/+dnZ3/nZ2d/6Wlpf+ysrL/v7+//8XFxf+8vLz/oqKi/3t7e/9UVFT/Pj4+/0RERP9nZ2f/mJiY/8HBwf/MzMz/tLS0/4WFhf9XV1f/RERE/1dXV/+Ghob/ubm5/9PT0//FxcX/mZmZ/2ZmZv9LS0v/WFhY/4aGhv+6urr/2NjY/87Ozv+ioqL/bm5u/1JSUv9dXV3/Kysr/xkZGf8vLy//YmJi/5OTk/+oqKj/lZWV/2VlZf80NDT/Hx8f/zIyMv9hYWH/lJSU/66urv+ioqL/d3d3/0VFRf8oKCj/Li4u/1RUVP+Hh4f/ra2t/7S0tP+cnJz/cHBw/0ZGRv8vLy//MjIy/0tLS/9vb2//kpKS/6ysrP+6urr/vr6+/76+vv++vr7/vr6+/8HBwf/CwsL/v7+//7Ozs/+bm5v/eXl5/1dXV/8/Pz//Pj4+/1dXV/+Dg4P/sLCw/8rKyv/ExMT/n5+f/29vb/9KSkr/RUVF/2RkZP+YmJj/xMTE/9LS0v+5ubn/iIiI/1paWv9JSUn/YGBg/5KSkv/ExMT/2dnZ/8bGxv+Wlpb/ZWVl/1BQUP9jY2P/MzMz/xkZGf8mJib/VFRU/4iIiP+mpqb/nZ2d/3Nzc/9AQED/ISEh/ycnJ/9QUFD/hISE/6ioqP+qqqr/iYmJ/1hYWP8wMDD/JiYm/z8/P/9tbW3/m5ub/7S0tP+urq7/j4+P/2RkZP9AQED/Li4u/zIyMv9HR0f/ZGRk/4GBgf+YmJj/qKio/7Gxsf+2trb/tra2/7S0tP+srKz/np6e/4iIiP9tbW3/UVFR/z4+Pv87Ozv/T09P/3V1df+hoaH/wsLC/8nJyf+ysrL/hoaG/1lZWf9CQkL/Tk5O/3d3d/+qqqr/zMzM/8zMzP+pqan/d3d3/1BQUP9LS0v/bGxs/6CgoP/MzMz/19fX/7q6uv+Hh4f/W1tb/1BQUP9sbGz/Pj4+/xsbG/8eHh7/RUVF/3p6ev+goKD/o6Oj/4KCgv9PT0//Jycn/yAgIP8+Pj7/cHBw/52dnf+urq7/m5ub/25ubv9AQED/JiYm/y0tLf9RUVH/gICA/6ampv+1tbX/qKio/4eHh/9gYGD/QEBA/y8vL/8vLy//PDw8/1BQUP9lZWX/dnZ2/4ODg/+JiYn/ioqK/4WFhf96enr/ampq/1dXV/9FRUX/OTk5/zs7O/9NTU3/b29v/5iYmP+6urr/ycnJ/7y8vP+Xl5f/aWlp/0hISP9CQkL/Xl5e/42Njf+7u7v/0NDQ/8HBwf+VlZX/ZWVl/0lJSf9RUVH/e3t7/6+vr//S0tL/0dHR/6ysrP94eHj/U1NT/1JSUv93d3f/TExM/yIiIv8YGBj/NTU1/2lpaf+Wlpb/pqam/5CQkP9hYWH/MzMz/x4eHv8tLS3/WVlZ/4uLi/+qqqr/qKio/4aGhv9XV1f/MTEx/yUlJf83Nzf/X19f/4yMjP+srKz/tLS0/6ampv+Hh4f/ZGRk/0ZGRv80NDT/Li4u/zExMf86Ojr/RUVF/01NTf9TU1P/U1NT/1BQUP9JSUn/QEBA/zg4OP82Njb/Pj4+/1JSUv9ycnL/lpaW/7e3t//Hx8f/wMDA/6Kiov93d3f/UFBQ/z8/P/9NTU3/dXV1/6Wlpf/IyMj/zMzM/6+vr/9/f3//VFRU/0ZGRv9dXV3/jY2N/76+vv/V1dX/x8fH/5ubm/9paWn/Tk5O/1lZWf+EhIT/W1tb/ywsLP8WFhb/Jycn/1VVVf+IiIj/pKSk/5ycnP91dXX/Q0ND/yIiIv8hISH/QkJC/3R0dP+enp7/ra2t/5ubm/9zc3P/RkZG/ykpKf8nJyf/QEBA/2lpaf+SkpL/ra2t/7S0tP+oqKj/j4+P/3BwcP9VVVX/QUFB/zU1Nf8wMDD/Ly8v/zExMf8yMjL/MzMz/zMzM/8zMzP/NTU1/zw8PP9JSUn/X19f/3x8fP+cnJz/t7e3/8XFxf/AwMD/pqam/35+fv9XV1f/QEBA/0NDQ/9iYmL/kJCQ/7u7u//Ozs7/wMDA/5eXl/9oaGj/SUlJ/0tLS/9ubm7/oaGh/8rKyv/T09P/ubm5/4iIiP9bW1v/TExM/2NjY/+UlJT/bGxs/zo6Ov8ZGRn/HBwc/0FBQf91dXX/nJyc/6SkpP+IiIj/WVlZ/y4uLv/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/kpKS/6ysrP+1tbX/rq6u/5ycnP+EhIT/bW1t/1paWv9LS0v/QkJC/z09Pf87Ozv/PDw8/0BAQP9GRkb/UVFR/2FhYf92dnb/j4+P/6ioqP+8vLz/xMTE/7y8vP+kpKT/gICA/1tbW/9BQUH/Pj4+/1VVVf9/f3//rKys/8jIyP/IyMj/q6ur/3x8fP9TU1P/RERE/1ZWVv+Dg4P/tLS0/9HR0f/Ly8v/pqam/3R0dP9QUFD/T09P/3Fxcf+lpaX/fX19/0xMTP8iIiL/FhYW/y8vL/9fX1//jo6O/6Wlpf+ZmZn/cHBw/0FBQf/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/aWlp/4yMjP+mpqb/tLS0/7S0tP+rq6v/nZ2d/42Njf9+fn7/c3Nz/2tra/9oaGj/aWlp/25ubv93d3f/hISE/5SUlP+lpaX/tbW1/8DAwP/BwcH/tbW1/52dnf97e3v/WVlZ/0FBQf88PDz/Tk5O/3Nzc/+fn5//wcHB/8vLy/+3t7f/jo6O/2JiYv9FRUX/SEhI/2pqav+bm5v/xMTE/9LS0v+9vb3/j4+P/2FhYf9KSkr/V1dX/4ODg/+2trb/jIyM/2BgYP8wMDD/FhYW/x8fH/9HR0f/eXl5/52dnf+jo6P/h4eH/1paWv/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/QEBA/19fX/+AgID/m5ub/62trf+1tbX/tra2/7Gxsf+qqqr/pKSk/5+fn/+dnZ3/nZ2d/6Ghof+oqKj/sLCw/7i4uP++vr7/v7+//7i4uP+oqKj/j4+P/3BwcP9SUlL/Pj4+/zo6Ov9LS0v/bGxs/5aWlv+6urr/ysrK/7+/v/+cnJz/b29v/0xMTP9CQkL/V1dX/4KCgv+ysrL/zs7O/8vLy/+oqKj/d3d3/1FRUf9KSkr/ZWVl/5eXl//FxcX/l5eX/3V1df9DQ0P/Hh4e/xYWFv8wMDD/YGBg/42Njf+kpKT/mpqa/3V1df/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/Jycn/zc3N/9RUVH/bW1t/4eHh/+bm5v/qqqq/7Kysv+3t7f/uLi4/7i4uP+5ubn/urq6/7u7u/+8vLz/vLy8/7q6uv+zs7P/pqam/5OTk/96enr/YGBg/0hISP85OTn/Ojo6/0tLS/9ra2v/kpKS/7W1tf/Hx8f/wsLC/6Wlpf97e3v/VFRU/0BAQP9KSkr/bm5u/56env/ExMT/z8/P/7q6uv+Pj4//YWFh/0hISP9RUVH/eXl5/6ysrP/Q0ND/nZ2d/4eHh/9bW1v/LS0t/xUVFf8eHh7/RERE/3V1df+ampr/o6Oj/46Ojv/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/KSkp/yUlJf8tLS3/Pz8//1RUVP9qamr/fn5+/46Ojv+ampr/o6Oj/6ioqP+rq6v/rKys/6urq/+np6f/oKCg/5aWlv+Hh4f/dXV1/2BgYP9MTEz/PDw8/zY2Nv87Ozv/T09P/25ubv+Tk5P/s7Oz/8XFxf/CwsL/qamp/4KCgv9aWlr/QUFB/0NDQ/9fX1//i4uL/7e3t//Ozs7/xsbG/6Kiov9zc3P/T09P/0dHR/9hYWH/kJCQ/76+vv/V1dX/mpqa/5WVlf9ycnL/Q0ND/x4eHv8VFRX/LCws/1hYWP+Ghob/oaGh/5+fn//y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/RkZG/zExMf8mJib/JiYm/y4uLv87Ozv/SkpK/1lZWf9mZmb/cHBw/3d3d/97e3v/fHx8/3p6ev90dHT/a2tr/2BgYP9TU1P/RUVF/zo6Ov80NDT/NjY2/0JCQv9YWFj/d3d3/5mZmf+1tbX/xMTE/8DAwP+pqan/hISE/15eXv9DQ0P/Pz8//1RUVP99fX3/qamp/8jIyP/Ly8v/sbGx/4WFhf9bW1v/RUVF/1BQUP92dnb/qKio/8zMzP/T09P/j4+P/5ycnP+IiIj/XV1d/zAwMP8WFhb/Ghoa/zs7O/9paWn/kZGR/6Ojo//y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/c3Nz/1dXV/9AQED/MDAw/ygoKP8mJib/Kioq/zAwMP83Nzf/PT09/0NDQ/9GRkb/R0dH/0VFRf9BQUH/PDw8/zc3N/8yMjL/MTEx/zQ0NP8+Pj7/T09P/2hoaP+FhYX/oqKi/7m5uf/Dw8P/vb29/6ampv+Dg4P/Xl5e/0NDQ/88PDz/TU1N/3Jycv+dnZ3/wMDA/8zMzP+7u7v/lZWV/2hoaP9JSUn/RkZG/2JiYv+RkZH/vb29/9PT0//Hx8f/e3t7/5mZmf+Wlpb/d3d3/0lJSf8iIiL/ExMT/yIiIv9ISEj/dnZ2/5iYmP/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/m5ub/4aGhv9ubm7/WFhY/0VFRf84ODj/Ly8v/yoqKv8pKSn/KSkp/yoqKv8rKyv/Kysr/ywsLP8tLS3/Li4u/zExMf84ODj/QkJC/1FRUf9lZWX/fn5+/5eXl/+urq7/vb29/8HBwf+3t7f/np6e/319ff9bW1v/QkJC/zo6Ov9JSUn/ampq/5WVlf+5ubn/ysrK/8HBwf+goKD/dHR0/1BQUP9CQkL/U1NT/3t7e/+rq6v/zMzM/8/Pz/+0tLT/YWFh/4uLi/+bm5v/jY2N/2ZmZv85OTn/Ghoa/xQUFP8rKyv/VFRU/39/f//y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/ra2t/6ioqP+bm5v/iYmJ/3d3d/9mZmb/V1dX/0tLS/9DQ0P/Pj4+/zs7O/86Ojr/Ozs7/z09Pf9CQkL/SUlJ/1NTU/9gYGD/cHBw/4ODg/+Xl5f/qqqq/7i4uP+/v7//vLy8/6ysrP+SkpL/c3Nz/1RUVP8+Pj7/OTk5/0dHR/9nZ2f/j4+P/7S0tP/IyMj/w8PD/6ioqP9+fn7/V1dX/0JCQv9JSUn/ampq/5iYmP/BwcH/0dHR/8LCwv+ampr/RERE/3Nzc/+UlJT/mZmZ/4GBgf9XV1f/Li4u/xUVFf8XFxf/MzMz/1xcXP/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/np6e/6qqqv+urq7/qqqq/6Kiov+Xl5f/i4uL/4CAgP93d3f/cHBw/2tra/9qamr/ampq/25ubv90dHT/fHx8/4eHh/+UlJT/oaGh/66urv+4uLj/vb29/7u7u/+wsLD/nJyc/4KCgv9kZGT/SkpK/zo6Ov84ODj/SEhI/2dnZ/+Ojo7/sbGx/8XFxf/ExMT/rKys/4WFhf9dXV3/Q0ND/0NDQ/9dXV3/iIiI/7S0tP/Nzc3/ysrK/6qqqv98fHz/KCgo/1VVVf+BgYH/mZmZ/5SUlP92dnb/S0tL/yYmJv8TExP/Gxsb/zg4OP/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/dHR0/4uLi/+dnZ3/qKio/66urv+vr6//ra2t/6mpqf+kpKT/oKCg/56env+dnZ3/nZ2d/6CgoP+kpKT/qqqq/7CwsP+1tbX/ubm5/7q6uv+2trb/rKys/5ycnP+Ghob/bGxs/1NTU/8/Pz//NTU1/zk5Of9MTEz/a2tr/5CQkP+wsLD/xMTE/8PDw/+tra3/iIiI/2FhYf9FRUX/Pz8//1NTU/96enr/p6en/8fHx//Nzc3/tra2/4yMjP9hYWH/FBQU/zY2Nv9kZGT/i4uL/5ubm/+Pj4//bW1t/0NDQ/8gICD/EhIS/x0dHf/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/QkJC/1lZWf9wcHD/hISE/5SUlP+goKD/qKio/62trf+wsLD/srKy/7Kysv+zs7P/tLS0/7W1tf+2trb/tra2/7S0tP+xsbH/qqqq/6CgoP+RkZH/f39//2pqav9VVVX/QkJC/zY2Nv8zMzP/PT09/1RUVP9zc3P/lZWV/7Ozs//Dw8P/wcHB/6urq/+IiIj/YmJi/0VFRf89PT3/TExM/3BwcP+cnJz/v7+//83Nzf++vr7/mpqa/21tbf9MTEz/CgoK/xwcHP9DQ0P/cHBw/5GRkf+ampr/iYmJ/2VlZf89PT3/Hh4e/xISEv/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/8vLy//Ly8v/y8vL/ISEh/y0tLf8+Pj7/UFBQ/2FhYf9ycnL/f39//4qKiv+Tk5P/mZmZ/52dnf+fn5//oKCg/5+fn/+dnZ3/mJiY/5KSkv+IiIj/fHx8/21tbf9dXV3/TU1N/z4+Pv80NDT/MTEx/zc3N/9HR0f/YGBg/39/f/+enp7/tra2/8LCwv+9vb3/p6en/4WFhf9hYWH/RUVF/zs7O/9ISEj/aWlp/5OTk/+4uLj/y8vL/8PDw/+kpKT/eHh4/1NTU/9DQ0P/Dw8P/wwMDP8kJCT/Tk5O/3h4eP+VlZX/mZmZ/4WFhf9hYWH/Ojo6/x0dHf8SEhL/HR0d/zg4OP9cXFz/f39//5iYmP+jo6P/n5+f/46Ojv91dXX/Wlpa/0FBQf8uLi7/IiIi/x4eHv8gICD/Jycn/zIyMv89PT3/SUlJ/1RUVP9dXV3/ZWVl/2pqav9tbW3/bm5u/2xsbP9paWn/Y2Nj/1tbW/9SUlL/SEhI/z4+Pv81NTX/Ly8v/y4uLv80NDT/QkJC/1ZWVv9xcXH/jo6O/6ioqP+7u7v/wcHB/7e3t/+goKD/f39//1xcXP9CQkL/OTk5/0VFRf9kZGT/jY2N/7Kysv/IyMj/xcXF/6urq/+CgoL/Wlpa/0NDQ/9ISEj/IiIi/wwMDP8QEBD/LCws/1ZWVv9+fn7/lpaW/5iYmP+Dg4P/YGBg/zo6Ov8eHh7/EhIS/xsbG/8zMzP/VFRU/3Z2dv+RkZH/oaGh/6Ojo/+ampr/h4eH/3BwcP9ZWVn/Q0ND/zMzM/8nJyf/ISEh/x8fH/8hISH/JSUl/yoqKv8vLy//MzMz/zc3N/85OTn/Ojo6/zk5Of83Nzf/NDQ0/zExMf8tLS3/Kysr/ysrK/8uLi7/NjY2/0NDQ/9WVlb/bW1t/4aGhv+fn5//srKy/76+vv+9vb3/r6+v/5WVlf91dXX/VVVV/z4+Pv84ODj/RUVF/2NjY/+Kior/r6+v/8XFxf/Gxsb/r6+v/4iIiP9gYGD/RUVF/0NDQ/9bW1v/QEBA/xsbG/8KCgr/ExMT/zIyMv9bW1v/gYGB/5eXl/+Xl5f/g4OD/2FhYf89PT3/ICAg/xMTE/8XFxf/Kysr/0hISP9paWn/hoaG/5qamv+kpKT/o6Oj/5mZmf+IiIj/dXV1/2FhYf9PT0//QEBA/zQ0NP8sLCz/Jycn/yQkJP8jIyP/IyMj/yMjI/8kJCT/JSUl/yYmJv8nJyf/KCgo/ysrK/8vLy//NjY2/0BAQP9NTU3/Xl5e/3Jycv+Hh4f/nJyc/66urv+6urr/vLy8/7S0tP+hoaH/hoaG/2dnZ/9MTEz/Ojo6/zc3N/9GRkb/ZGRk/4qKiv+tra3/w8PD/8XFxf+wsLD/jIyM/2RkZP9HR0f/Pz8//1JSUv94eHj/YWFh/zc3N/8WFhb/CgoK/xYWFv81NTX/Xl5e/4KCgv+Xl5f/mJiY/4WFhf9lZWX/Q0ND/yYmJv8VFRX/FBQU/yIiIv87Ozv/WFhY/3V1df+NjY3/nZ2d/6Wlpf+kpKT/nJyc/5CQkP+CgoL/c3Nz/2VlZf9YWFj/Tk5O/0ZGRv9AQED/PDw8/zo6Ov85OTn/Ojo6/zw8PP9AQED/RUVF/01NTf9WVlb/YmJi/3Fxcf+AgID/kZGR/6Ghof+vr6//uLi4/7q6uv+0tLT/pqam/4+Pj/90dHT/WFhY/0FBQf81NTX/Nzc3/0lJSf9oaGj/jY2N/66urv/CwsL/w8PD/7CwsP+NjY3/ZmZm/0hISP89PT3/TExM/25ubv+ampr/f39//1paWv8yMjL/ExMT/woKCv8XFxf/Nzc3/15eXv+BgYH/lpaW/5mZmf+JiYn/bW1t/0tLS/8uLi7/Ghoa/xMTE/8aGhr/LCws/0RERP9gYGD/eXl5/46Ojv+cnJz/pKSk/6ampv+jo6P/nZ2d/5WVlf+Li4v/g4OD/3t7e/90dHT/b29v/2xsbP9ra2v/bGxs/29vb/9zc3P/enp6/4KCgv+Li4v/lpaW/6Ghof+rq6v/srKy/7e3t/+3t7f/sLCw/6Ojo/+QkJD/eHh4/19fX/9ISEj/Nzc3/zIyMv86Ojr/UFBQ/29vb/+SkpL/sLCw/8LCwv/BwcH/ra2t/4yMjP9mZmb/SEhI/zw8PP9HR0f/Z2dn/5GRkf+3t7f/kJCQ/3p6ev9VVVX/Li4u/xISEv8KCgr/FxcX/zU1Nf9bW1v/fn5+/5WVlf+ampr/j4+P/3Z2dv9XV1f/OTk5/yIiIv8WFhb/FRUV/x4eHv8wMDD/R0dH/19fX/91dXX/iIiI/5aWlv+goKD/pqam/6ioqP+oqKj/pqam/6Ojo/+goKD/np6e/5ycnP+cnJz/nZ2d/5+fn/+ioqL/pqam/6qqqv+vr6//srKy/7S0tP+0tLT/r6+v/6enp/+ampr/iYmJ/3R0dP9eXl7/SUlJ/zk5Of8xMTH/MzMz/0FBQf9aWlr/enp6/5qamv+0tLT/wcHB/729vf+oqKj/h4eH/2NjY/9GRkb/Ojo6/0RERP9iYmL/i4uL/7Gxsf/IyMj/j4+P/46Ojv93d3f/U1NT/y0tLf8SEhL/CgoK/xYWFv8yMjL/VlZW/3h4eP+RkZH/m5ub/5SUlP+BgYH/ZmZm/0lJSf8wMDD/Hh4e/xUVFf8WFhb/Hx8f/y8vL/9BQUH/VVVV/2lpaf96enr/iIiI/5OTk/+cnJz/oqKi/6ampv+pqan/q6ur/6ysrP+tra3/rq6u/66urv+vr6//rq6u/62trf+rq6v/pqam/5+fn/+Wlpb/iYmJ/3l5ef9oaGj/VVVV/0RERP82Njb/Ly8v/y8vL/85OTn/TU1N/2hoaP+Hh4f/pKSk/7i4uP/AwMD/uLi4/6Ghof+AgID/Xl5e/0NDQ/85OTn/Q0ND/19fX/+Hh4f/ra2t/8XFxf/Hx8f/e3t7/4+Pj/+NjY3/dnZ2/1NTU/8uLi7/ExMT/woKCv8TExP/LCws/05OTv9wcHD/i4uL/5mZmf+ZmZn/jY2N/3d3d/9dXV3/Q0ND/y0tLf8eHh7/FhYW/xYWFv8cHBz/Jycn/zU1Nf9FRUX/VFRU/2JiYv9ubm7/eXl5/4KCgv+IiIj/jo6O/5GRkf+Tk5P/lJSU/5OTk/+SkpL/jo6O/4mJif+CgoL/eXl5/25ubv9hYWH/VFRU/0ZGRv86Ojr/MDAw/ywsLP8tLS3/NjY2/0dHR/9fX1//enp6/5aWlv+tra3/vLy8/729vf+wsLD/l5eX/3Z2dv9WVlb/Pz8//zc3N/9CQkL/X19f/4WFhf+qqqr/w8PD/8bGxv+zs7P/WVlZ/3x8fP+QkJD/jY2N/3d3d/9VVVX/MjIy/xYWFv8KCgr/EBAQ/yQkJP9DQ0P/ZGRk/4GBgf+UlJT/m5ub/5aWlv+IiIj/cnJy/1tbW/9DQ0P/MDAw/yIiIv8ZGRn/FhYW/xgYGP8eHh7/JiYm/y8vL/85OTn/QkJC/0tLS/9SUlL/WFhY/1xcXP9eXl7/X19f/15eXv9cXFz/WFhY/1JSUv9LS0v/Q0ND/zs7O/80NDT/LS0t/ykpKf8pKSn/LS0t/zc3N/9HR0f/XFxc/3V1df+Ojo7/paWl/7a2tv+8vLz/t7e3/6Wlpf+Kior/ampq/01NTf86Ojr/NjY2/0RERP9hYWH/hoaG/6qqqv/BwcH/xcXF/7Ozs/+RkZH/MjIy/1paWv98fHz/j4+P/46Ojv96enr/Wlpa/zc3N/8bGxv/DAwM/wwMDP8cHBz/NjY2/1VVVf9zc3P/i4uL/5mZmf+cnJz/lZWV/4eHh/91dXX/YGBg/0xMTP86Ojr/LCws/yIiIv8bGxv/GRkZ/xkZGf8bGxv/Hh4e/yIiIv8mJib/KSkp/ywsLP8uLi7/Li4u/y4uLv8tLS3/Kysr/ykpKf8nJyf/JSUl/yUlJf8mJib/Kysr/zIyMv8+Pj7/Tk5O/2FhYf93d3f/jY2N/6Kiov+xsbH/ubm5/7i4uP+rq6v/lZWV/3l5ef9cXFz/Q0ND/zU1Nf82Njb/R0dH/2VlZf+JiYn/q6ur/8DAwP/Dw8P/srKy/5GRkf9qamr/ERER/zIyMv9ZWVn/e3t7/4+Pj/+QkJD/f39//2FhYf9AQED/IiIi/w8PD/8KCgr/FBQU/ygoKP9ERET/YWFh/3t7e/+Pj4//mpqa/52dnf+Xl5f/jIyM/319ff9sbGz/W1tb/0xMTP8+Pj7/MzMz/ysrK/8lJSX/ISEh/x8fH/8eHh7/HR0d/x0dHf8eHh7/Hx8f/yAgIP8hISH/IyMj/yYmJv8qKir/Ly8v/zc3N/9BQUH/TU1N/1xcXP9ubm7/gICA/5OTk/+jo6P/sLCw/7e3t/+2trb/rKys/5qamv+CgoL/ZmZm/0xMTP85OTn/MTEx/zg4OP9NTU3/bGxs/4+Pj/+urq7/wMDA/8HBwf+vr6//jo6O/2lpaf9KSkr/"]},{"op":"set_image_smoothing","args":[0]},{"op":"save","args":[]},{"op":"translate","args":[16.0,304.0]},{"op":"scale_xy","args":[4.0,-4.0]},{"op":"draw_image_buf","args":[0.0,0.0,72.0,72.0]},{"op":"restore","args":[]},{"op":"restore","args":[]},{"op":"set_line_dash4","args":[0.0,0.0,0.0,0.0,0]},{"op":"set_line_dash4","args":[0.0,0.0,0.0,0.0,0]}], __canvas, canvas2d_imports, {"begin_path":[],"close_path":[],"move_to":["F64","F64"],"line_to":["F64","F64"],"bezier_curve_to":["F64","F64","F64","F64","F64","F64"],"quadratic_curve_to":["F64","F64","F64","F64"],"arc":["F64","F64","F64","F64","F64","I64"],"ellipse":["F64","F64","F64","F64","F64","F64","F64","I64"],"rect":["F64","F64","F64","F64"],"fill_nonzero":[],"fill_evenodd":[],"stroke":[],"fill_rect":["F64","F64","F64","F64"],"stroke_rect":["F64","F64","F64","F64"],"clear_rect":["F64","F64","F64","F64"],"clip_nonzero":[],"clip_evenodd":[],"set_fill_rgba":["F64","F64","F64","F64"],"set_stroke_rgba":["F64","F64","F64","F64"],"set_fill_style_str":["EXTERNREF"],"set_stroke_style_str":["EXTERNREF"],"set_line_width":["F64"],"set_line_cap":["I64"],"set_line_join":["I64"],"set_miter_limit":["F64"],"set_global_alpha":["F64"],"set_line_dash4":["F64","F64","F64","F64","I64"],"set_line_dash_offset":["F64"],"set_line_dash_str":["EXTERNREF"],"dash_buf_clear":[],"dash_buf_push":["F64"],"set_line_dash_buf":[],"save":[],"restore":[],"translate":["F64","F64"],"scale_xy":["F64","F64"],"rotate":["F64"],"transform":["F64","F64","F64","F64","F64","F64"],"set_transform":["F64","F64","F64","F64","F64","F64"],"reset_transform":[],"gradient_linear_new":["F64","F64","F64","F64"],"gradient_add_stop":["I64","F64","F64","F64","F64","F64"],"set_fill_gradient":["I64"],"set_stroke_gradient":["I64"],"gradient_clear_all":[],"set_font":["I64","F64","I64","I64"],"set_font_str":["EXTERNREF"],"set_text_align":["I64"],"set_text_baseline":["I64"],"fill_text_str":["EXTERNREF","F64","F64"],"stroke_text_str":["EXTERNREF","F64","F64"],"measure_text_str_width":["EXTERNREF"],"text_buf_clear":[],"text_buf_push":["I64"],"fill_text_buf":["F64","F64"],"fill_text_char":["I64","F64","F64"],"measure_text_buf_width":[],"measure_text_buf_ascent":[],"measure_text_buf_descent":[],"measure_text_buf_left":[],"measure_text_buf_right":[],"measure_text_buf_font_ascent":[],"measure_text_buf_font_descent":[],"img_buf_new":["I64","I64"],"img_buf_push_rgba":["I64","I64","I64","I64"],"put_image_buf":["F64","F64"],"draw_image_buf":["F64","F64","F64","F64"],"set_image_smoothing":["I64"],"set_global_composite":["I64"],"width":[],"height":[],"device_pixel_ratio":[]});
   __canvas.dataset.wasmmakieDone = "1";   // hosts/tests can await this
 };
 // fonts must never block drawing (text falls back to the family stack)
@@ -2428,12 +2540,12 @@ try { canvas2d_load_fonts([{"family":"TeX Gyre Heros Makie","weight":400,"style"
 	nr, nc = 72, 72
 	gray_figure(scene(nr, nc), nr, nc)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ebb63415-2738-47f3-b0ef-0fd6e6bac259"><div class="markdown"><h2 id="Using-a-filter">Using a filter</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-ebb63415-2738-47f3-b0ef-0fd6e6bac259"><div class="markdown"><h2 id="Using-a-filter">Using a filter</h2>
 <p>Now to make things more interesting, let&#39;s apply a <strong>filter</strong> to this image.</p>
 <p>A filter is a small matrix &#40;here a 3×3 grid&#41; that describes how to compute the new value of a pixel. Our code goes over every pixel and applies the mathematical operation of <strong>convolution</strong>: the pixel and its eight neighbours are each multiplied by the matching value in the filter, and the results are added up.</p>
 <p>It&#39;s alright if you don&#39;t follow every line of the code below — the pictures will make it clear.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-bd22d09a-64c7-11eb-146f-67733b8be241"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-bd22d09a-64c7-11eb-146f-67733b8be241"><div class="pluto-docs-binding">
 <span id="pixel_at">pixel_at</span>
 <div class="markdown"><p>Return the grayscale value at row i, column j of a flat &#40;nr×nc&#41; image, clamped to the border.</p>
 
@@ -2450,7 +2562,7 @@ function pixel_at(vals::Vector{Float64}, nr::Int, nc::Int, i::Int, j::Int)
 	jj &gt; nc &amp;&amp; (jj = nc)
 	return vals[jj + (nr - ii) * nc]
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-44d594ff-a25b-4455-be56-863345c67b68"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-44d594ff-a25b-4455-be56-863345c67b68"><div class="pluto-docs-binding">
 <span id="convolve">convolve</span>
 <div class="markdown"><p>Convolve a flat &#40;nr×nc&#41; image with a flat 3×3 kernel <code>k</code> &#40;row-major, length 9&#41;. Out-of-bounds neighbours are clamped to the border, so the result keeps the original size. Values are clamped to 0..1 for display.</p>
 
@@ -2474,7 +2586,7 @@ function convolve(vals::Vector{Float64}, nr::Int, nc::Int, k::Vector{Float64})
 	end
 	return out
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d752805d-ba2c-4133-a556-46a1da734557"><div class="markdown"><p>Below you can choose a filter and dial its <strong>strength</strong>. The classic kernels are:</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-d752805d-ba2c-4133-a556-46a1da734557"><div class="markdown"><p>Below you can choose a filter and dial its <strong>strength</strong>. The classic kernels are:</p>
 <ul>
 <li><p><strong>Identity</strong> — leaves the image unchanged &#40;a 1 in the centre&#41;.</p>
 </li>
@@ -2489,7 +2601,7 @@ end</code></pre></div>
 </ul>
 <p>In the box blur all weights are equal, so each new pixel is just the average of the pixel and its neighbours. Can you see it in the result below?</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d729f8b4-05e2-4863-b8c4-39b37646c36b"><div class="pluto-docs-binding">
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-d729f8b4-05e2-4863-b8c4-39b37646c36b"><div class="pluto-docs-binding">
 <span id="make_kernel">make_kernel</span>
 <div class="markdown"><p>Build a flat 3×3 kernel &#40;row-major, length 9&#41; for filter <code>choice</code>, scaled by <code>strength</code>. <code>choice</code> is clamped into 1..5 so any slider index is valid: 1 identity, 2 box blur, 3 sharpen, 4 edge detect, 5 Sobel vertical.</p>
 
@@ -2530,10 +2642,10 @@ function make_kernel(choice::Int, strength::Float64)
 	end
 	return k
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-19b49665-0382-4eb1-9c70-8295e0aa819b"><div class="markdown"><p>You can also try the other filters&#33;</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-19b49665-0382-4eb1-9c70-8295e0aa819b"><div class="markdown"><p>You can also try the other filters&#33;</p>
 <p>Pick a filter and adjust its strength below, then watch both the <strong>filter matrix</strong> &#40;shown as a small image&#41; and the <strong>filtered scene</strong> change. Can you tell the blur apart from the edge detector just by looking?</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-adc154cf-7059-4f1d-9bac-56b9a93cc47f"><bond def="filter_choice" unique_id="kurqynjajupm"><input type='range' min='1' max='5' value='2'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-adc154cf-7059-4f1d-9bac-56b9a93cc47f"><bond def="filter_choice" unique_id="cgqovvdfmtxs"><input type='range' min='1' max='5' value='2'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2558,7 +2670,7 @@ end</code></pre></div>
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>2</output></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind filter_choice PlutoUI.Slider(1:5; default=2, show_value=true)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-a174850b-91cc-4463-ab28-61ca0a7221c6"><div class="markdown"><p>filter strength <bond def="filter_strength" unique_id="ptsqtzxtirne"><input type='range' min='1' max='21' value='11'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-a174850b-91cc-4463-ab28-61ca0a7221c6"><div class="markdown"><p>filter strength <bond def="filter_strength" unique_id="mgbmqawdknbc"><input type='range' min='1' max='21' value='11'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2584,9 +2696,9 @@ end</code></pre></div>
     					transform: translateY(-4px);
     					display: inline-block;'>1.0</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f844bca2-edb7-45ec-b860-5f1e0b8b6bc0"><div class="markdown"><p>The names match the slider, in order: <strong>1</strong> &#61; Identity, <strong>2</strong> &#61; Box Blur, <strong>3</strong> &#61; Sharpen, <strong>4</strong> &#61; Edge Detect, <strong>5</strong> &#61; Sobel &#40;vertical edges&#41;.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-f844bca2-edb7-45ec-b860-5f1e0b8b6bc0"><div class="markdown"><p>The names match the slider, in order: <strong>1</strong> &#61; Identity, <strong>2</strong> &#61; Box Blur, <strong>3</strong> &#61; Sharpen, <strong>4</strong> &#61; Edge Detect, <strong>5</strong> &#61; Sobel &#40;vertical edges&#41;.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-702ab37f-bbeb-4197-807a-b45207598cb1"></pluto-output><pre class="pl-code"><code class="pl-jl">let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-702ab37f-bbeb-4197-807a-b45207598cb1"></pluto-output><pre class="pl-code"><code class="pl-jl">let
 	# show the chosen 3×3 kernel as a tiny image (normalised to 0..1)
 	k = make_kernel(Int(filter_choice), Float64(filter_strength))
 	lo = k[1]; hi = k[1]
@@ -2604,17 +2716,17 @@ end</code></pre></div>
 	end
 	gray_figure(disp, 3, 3; px = 150)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-4b560bf2-00d9-4440-9589-834cd9177f66"></pluto-output><pre class="pl-code"><code class="pl-jl">let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-4b560bf2-00d9-4440-9589-834cd9177f66"></pluto-output><pre class="pl-code"><code class="pl-jl">let
 	nr, nc = 72, 72
 	base = scene(nr, nc)
 	k = make_kernel(Int(filter_choice), Float64(filter_strength))
 	out = convolve(base, nr, nc, k)
 	gray_figure(out, nr, nc; px = 360)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-5e52d12e-64d7-11eb-0905-c9038a404e24"><div class="markdown"><h2 id="Blur-radius">Blur radius</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-5e52d12e-64d7-11eb-0905-c9038a404e24"><div class="markdown"><h2 id="Blur-radius">Blur radius</h2>
 <p>The box blur above averages over the 3×3 neighbourhood. A bigger window means a blurrier image. Below we slide the <strong>blur radius</strong>: radius 0 is the original scene, larger radii average over a wider square of neighbours. This is the simplest convolution of all — pure averaging.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-b37c9868-64d7-11eb-3033-a7b5d3065f7f"><div class="markdown"><p>blur radius <bond def="blur_radius" unique_id="zjmfcjvdvdmn"><input type='range' min='1' max='7' value='3'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-b37c9868-64d7-11eb-3033-a7b5d3065f7f"><div class="markdown"><p>blur radius <bond def="blur_radius" unique_id="zdgbbnbuzmsd"><input type='range' min='1' max='7' value='3'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2640,7 +2752,7 @@ end</code></pre></div>
     					transform: translateY(-4px);
     					display: inline-block;'>2</output></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-88933746-6028-11eb-32de-13eb6ff43e29"></pluto-output><pre class="pl-code"><code class="pl-jl">let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-88933746-6028-11eb-32de-13eb6ff43e29"></pluto-output><pre class="pl-code"><code class="pl-jl">let
 	nr, nc = 72, 72
 	base = scene(nr, nc)
 	rad = Int(blur_radius)
@@ -2660,12 +2772,12 @@ end</code></pre></div>
 	end
 	gray_figure(out, nr, nc)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-4e6a31d6-1ef8-4a69-b346-ad58cfc4d8a5"><div class="markdown"><h2 id="Filtering-in-colour">Filtering in colour</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-4e6a31d6-1ef8-4a69-b346-ad58cfc4d8a5"><div class="markdown"><h2 id="Filtering-in-colour">Filtering in colour</h2>
 <p>A colour image is really <strong>three</strong> grayscale images stacked: one for red, one for green, one for blue. Here we build an RGB scene and blur it — convolution runs on each channel independently. Toggle the blur on and off to compare.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9e447eab-14b6-45d8-83ab-1f7f1f1c70d2"><div class="markdown"><p>blur the colour image <bond def="color_blur" unique_id="mlvgnjnaqync"><input type="checkbox" checked></bond></p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9e447eab-14b6-45d8-83ab-1f7f1f1c70d2"><div class="markdown"><p>blur the colour image <bond def="color_blur" unique_id="lsbavfieopkp"><input type="checkbox" checked></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-d1174f21-5c74-4934-acdf-716671cfc2db"></pluto-output><pre class="pl-code"><code class="pl-jl">let
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-d1174f21-5c74-4934-acdf-716671cfc2db"></pluto-output><pre class="pl-code"><code class="pl-jl">let
 	nr, nc = 72, 72
 	ci = (nr + 1) / 2; cj = (nc + 1) / 2
 	# build three channels as flat vectors
@@ -2692,7 +2804,7 @@ end</code></pre></div>
 	end
 	rgb_figure(pix, nr, nc)
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ace86c8a-60ee-11eb-34ef-93c54abc7b1a"><div class="markdown"><h1 id="Summary">Summary</h1>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-ace86c8a-60ee-11eb-34ef-93c54abc7b1a"><div class="markdown"><h1 id="Summary">Summary</h1>
 <ul>
 <li><p>Images are <strong>arrays</strong> of numbers: a grayscale image is a grid of brightnesses; a colour image stacks three &#40;red, green, blue&#41; channels.</p>
 </li>
@@ -2705,7 +2817,7 @@ end</code></pre></div>
 </ul>
 <p>Every figure above is a live <strong>WebAssembly island</strong> rendered with WasmMakie, recomputed in your browser as you move the sliders.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-08313de6-4927-47dd-a7e4-5094c7967ad1">rgb_figure (generic function with 1 method)</pluto-output><pre class="pl-code"><code class="pl-jl">begin
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-08313de6-4927-47dd-a7e4-5094c7967ad1">rgb_figure (generic function with 1 method)</pluto-output><pre class="pl-code"><code class="pl-jl">begin
 	# ── WasmMakie display helpers ───────────────────────────────────────────
 	# Both take a *flat, column-major* Vector and the (nrows, ncols) shape, so
 	# nothing here builds a Matrix literal (those trap inside wasm kernels).
@@ -2740,12 +2852,34 @@ end</code></pre></div>
 	end
 end</code></pre></div>
 </div>
-<script src="__PI_ASSETS_BASE__/convolution_2d.islands/shim.js"></script>
-<script>
+<script id="snapshot-file-protocol-warning">
 (function () {
+  if (window.location.protocol !== "file:") return;
+  function showSnapshotFileWarning() {
+    if (document.getElementById("snapshot-file-protocol-warning-banner")) return;
+    var banner = document.createElement("div");
+    banner.id = "snapshot-file-protocol-warning-banner";
+    banner.setAttribute("role", "alert");
+    banner.style.cssText = "position:fixed;z-index:2147483647;left:16px;right:16px;top:16px;padding:16px 20px;border:2px solid #b45309;border-radius:12px;background:#fffbeb;color:#451a03;font:600 16px/1.45 system-ui,sans-serif;box-shadow:0 12px 35px #0003";
+    banner.textContent = "This directory-style Snapshot export was opened directly from disk, so the browser cannot load its neighboring WebAssembly assets. Export with single_file=true for one directly openable HTML file, or serve this export directory over HTTP.";
+    document.body.prepend(banner);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showSnapshotFileWarning, { once: true });
+  else showSnapshotFileWarning();
+})();
+</script><script data-therapy-rerun="blocking" src="__PI_ASSETS_BASE__/convolution_2d.islands/shim.js"></script>
+<script data-therapy-rerun>
+(function () {
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+  }, { once: true, signal: lifecycle.signal });
   function collectBonds() {
     const vals = {};
-    document.querySelectorAll("bond[def]").forEach(function (b) {
+    root.querySelectorAll("bond[def]").forEach(function (b) {
       const inputs = Array.from(b.querySelectorAll("input,select,textarea"));
       const valueInputs = inputs.filter(function (inp) {
         return inp.type !== "submit" && inp.type !== "reset";
@@ -2790,59 +2924,161 @@ end</code></pre></div>
     return vals;
   }
   async function rerender() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
     if (window.__pi_renderAll) { try { await window.__pi_renderAll(collectBonds()); } catch (e) { console.warn(e); } }
   }
   document.addEventListener("input", function (e) {
-    if (e.target.closest && e.target.closest("bond[def]")) rerender();
-  }, true);
+    var bond = e.target.closest && e.target.closest("bond[def]");
+    if (bond && root.contains(bond)) rerender();
+  }, { capture: true, signal: lifecycle.signal });
   // Pluto's Button dispatches a non-bubbling `input` event on its wrapper and
   // stops the click at the button. Capture the click, then rerender after the
   // widget's target-phase handler increments the wrapper's numeric value.
   document.addEventListener("click", function (e) {
-    if (e.target.closest && e.target.closest('bond[def] input[type="button"]'))
+    var button = e.target.closest && e.target.closest('bond[def] input[type="button"]');
+    if (button && root.contains(button))
       setTimeout(rerender, 0);
-  }, true);
-  (function wait() { window.__pi_renderAll ? rerender() : setTimeout(wait, 50); })();
+  }, { capture: true, signal: lifecycle.signal });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    window.__pi_renderAll ? rerender() : (waitTimer = setTimeout(wait, 50));
+  })();
 })();
 </script>
 
-<script>
+<script data-therapy-rerun>
 (function () {
-  function render(root) { (root || document).querySelectorAll(".tex").forEach(function (s) {
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  let observer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+    if (observer) observer.disconnect();
+  }, { once: true, signal: lifecycle.signal });
+  function render() { root.querySelectorAll(".tex").forEach(function (s) {
     if (s.dataset.r) return;
     var t = s.textContent.trim();
     var disp = t.indexOf("$$") === 0;
     t = t.replace(/^\$\$?/, "").replace(/\$\$?$/, "");
     try { katex.render(t, s, { displayMode: disp, throwOnError: false }); s.dataset.r = "1"; } catch (e) {}
   }); }
-  (function wait() { window.katex ? render() : setTimeout(wait, 80); })();
-  new MutationObserver(function () { window.katex && render(); }).observe(document.body, { childList: true, subtree: true });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    window.katex ? render() : (waitTimer = setTimeout(wait, 80));
+  })();
+  observer = new MutationObserver(function () { window.katex && render(); });
+  observer.observe(root, { childList: true, subtree: true });
 })();
 </script>
 
-<script type="module">
-import { parser } from "https://esm.sh/@plutojl/lezer-julia@1.2.0";
-import { highlightTree, classHighlighter } from "https://esm.sh/@lezer/highlight@1.2.3";
-const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function hl(code) {
-  const tree = parser.parse(code); let out = "", pos = 0;
+<script data-therapy-rerun>
+(function () {
+  const script = document.currentScript;
+  const root = (script && script.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+  }, { once: true, signal: lifecycle.signal });
+  Promise.all([
+    import("https://esm.sh/@plutojl/lezer-julia@1.2.0?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3"),
+    import("https://esm.sh/@lezer/highlight@1.2.3?deps=@lezer/common@1.5.2"),
+    import("https://esm.sh/@lezer/common@1.5.2")
+  ]).then(function (modules) {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    const parser = modules[0].parser;
+    const highlightTree = modules[1].highlightTree;
+    const classHighlighter = modules[1].classHighlighter;
+    const parseMixed = modules[2].parseMixed;
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Pluto's editor uses parseMixed so a Julia tagged/call string can be parsed by
+// the language it contains. Keep that proven AST/range approach here: HTML tags,
+// <script> JavaScript, and <style> CSS are highlighted without ever executing the
+// source. Plain triple strings remain Julia strings.
+    function htmlTag(node, read) {
+  if (node.name !== "NsStringLiteral" && node.name !== "StringLiteral") return "";
+  if (node.name === "NsStringLiteral" && node.firstChild)
+    return read(node.firstChild.from, node.firstChild.to);
+  const args = node.parent;
+  const owner = args && args.name === "Arguments" ? args.parent : null;
+  if (owner && owner.name === "CallExpression" && owner.firstChild)
+    return read(owner.firstChild.from, owner.firstChild.to);
+  if (owner && owner.name === "MacrocallExpression") {
+    const macro = owner.getChild("MacroIdentifier");
+    if (macro) return read(macro.from, macro.to);
+  }
+  return "";
+    }
+    const isHtmlTag = tag => tag === "html" || tag === "@htl" || tag === "HTML" || tag === "Base.HTML";
+    function containsEmbeddedHtml(tree, code) {
+  const cursor = tree.cursor();
+  do {
+    if (isHtmlTag(htmlTag(cursor.node, (from, to) => code.slice(from, to)))) return true;
+  } while (cursor.next());
+  return false;
+    }
+    let mixedParserPromise;
+    function loadMixedParser() {
+  return mixedParserPromise ||= import("https://esm.sh/@codemirror/lang-html@6.4.11?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3").then(({ htmlLanguage }) =>
+    parser.configure({ wrap: parseMixed((cursor, input) => {
+  const node = cursor.node;
+  const tag = htmlTag(node, (from, to) => input.read(from, to));
+  if (!isHtmlTag(tag)) return null;
+  const firstDelimiter = node.getChild('"'.repeat(3)) || node.getChild('"');
+  const lastDelimiter = node.lastChild;
+  if (!firstDelimiter || !lastDelimiter) return null;
+  const from = firstDelimiter.to, to = Math.min(lastDelimiter.from, input.length);
+  if (from >= to) return null;
+  const overlay = [];
+  let start = from;
+  if (node.firstChild) {
+    const child = node.firstChild.cursor();
+    do {
+      if (start < child.from) overlay.push({ from: start, to: child.from });
+      start = child.to;
+    } while (child.nextSibling());
+  }
+  if (start < to) overlay.push({ from: start, to });
+  return { parser: htmlLanguage.parser, overlay };
+    }) })
+  );
+    }
+    async function hl(code) {
+  const juliaTree = parser.parse(code);
+  const tree = containsEmbeddedHtml(juliaTree, code) ? (await loadMixedParser()).parse(code) : juliaTree;
+  let out = "", pos = 0;
   highlightTree(tree, classHighlighter, (from, to, cls) => {
     if (from > pos) out += esc(code.slice(pos, from));
     out += '<span class="' + cls + '">' + esc(code.slice(from, to)) + '</span>'; pos = to;
   });
   out += esc(code.slice(pos)); return out;
-}
-document.querySelectorAll("code.pl-jl").forEach(el => {
-  try { el.innerHTML = hl(el.textContent); } catch (e) { console.warn("pl-hl", e); }
-});
+    }
+    root.querySelectorAll("code.pl-jl:not([data-snapshot-highlighted])").forEach(async el => {
+      if (lifecycle.signal.aborted || !el.isConnected) return;
+      try {
+        el.innerHTML = await hl(el.textContent);
+        if (!lifecycle.signal.aborted && el.isConnected) el.dataset.snapshotHighlighted = "1";
+      } catch (e) { if (!lifecycle.signal.aborted) console.warn("pl-hl", e); }
+    });
+  }).catch(function (e) {
+    if (!lifecycle.signal.aborted) console.warn("pl-hl", e);
+  });
+})();
 </script>
 
-<script>
+<script data-therapy-rerun>
+(function () {
+const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+const lifecycle = new AbortController();
+window.addEventListener("therapy:router:before-swap", function () { lifecycle.abort(); },
+  { once: true, signal: lifecycle.signal });
 document.addEventListener("click", function (e) {
   if (!e.target.closest) return;
   var pre = e.target.closest("pluto-tree > pluto-tree-prefix");
-  if (pre && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
-});
+  if (pre && root.contains(pre) && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
+}, { signal: lifecycle.signal });
+})();
 </script>
 
 </div>

@@ -170,6 +170,23 @@ input[type=range]{accent-color:var(--color-primary);width:15rem;vertical-align:m
 select,input[type=number]{accent-color:var(--color-primary)}
 bond{display:inline-block}
 a{color:var(--color-primary)}
+/* Tailwind's preflight deliberately removes native control chrome. Restore a clear,
+   theme-aware affordance for raw HTML controls whose authors did not claim styling
+   ownership with a class, inline style, or data-snapshot-unstyled. Pluto commonly
+   places HTML-literal controls below transparent <div> / <bond> wrappers, so this is
+   intentionally descendant-scoped rather than direct-child-scoped. The final :not()
+   prevents the fallback from crossing into an authored component wrapper. */
+:where(pluto-output[data-mime="text/html"]) :where(button,input:not([type]),input[type="button"],input[type="submit"],input[type="reset"],input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  box-sizing:border-box;font:inherit;color:var(--color-base-content);background:var(--color-base-100);border:1px solid var(--color-base-300);border-radius:var(--radius-field,.5rem)
+}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
+  display:inline-flex;align-items:center;justify-content:center;min-height:2.5rem;padding:.55rem .9rem;font-weight:600;line-height:1.2;cursor:pointer;background:var(--color-primary);color:var(--color-primary-content);border-color:var(--color-primary)
+}
+:where(pluto-output[data-mime="text/html"]) :where(input:not([type]),input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){min-height:2.5rem;padding:.45rem .65rem}
+:where(pluto-output[data-mime="text/html"]) :where(input[type="checkbox"],input[type="radio"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){accent-color:var(--color-primary)}
+:where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):hover:not(:disabled){background:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content));border-color:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content))}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
+:where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):disabled{opacity:.5;cursor:not-allowed}
 /* floating DaisyUI theme picker (test control): swaps <html data-theme>; because the
    ported Pluto output CSS reads DaisyUI --color-* tokens, ONE swap restyles every cell */
 .snap-theme-picker{position:fixed;top:.75rem;left:.75rem;z-index:50;display:flex;align-items:center;gap:.4rem;background:var(--color-base-200);color:var(--color-base-content);border:1px solid var(--color-base-300);border-radius:.6rem;padding:.35rem .55rem;box-shadow:0 1px 4px rgba(0,0,0,.14);font-size:.8rem;line-height:1}
@@ -1991,18 +2008,18 @@ a:visited {
 </style>
 
 <div class="snap-cells">
-<div class="pl-cell"><pluto-output class="rich_output" id="out-00358bc2-1e49-45a9-9b78-293aadd40976"><div class="markdown"><h2 id="Convolutions-Explained">Convolutions <em>Explained</em></h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-00358bc2-1e49-45a9-9b78-293aadd40976"><div class="markdown"><h2 id="Convolutions-Explained">Convolutions <em>Explained</em></h2>
 <h4 id="Introduction">Introduction</h4>
 <p>Hello there&#33; If you ever came across convolutions in some certain science context, you know they can be VERY confusing. This notebook will help you get a better intuition for convolutions. Let&#39;s go&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f265f5b9-d5d0-45ce-a850-f4237218cf99"><div class="markdown"><h4 id="A-new-disease-appears---oh-no">A new disease appears - oh no</h4>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-f265f5b9-d5d0-45ce-a850-f4237218cf99"><div class="markdown"><h4 id="A-new-disease-appears---oh-no">A new disease appears - oh no</h4>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-dbdbcbbe-57fd-497f-b5ba-83b61e87de0b"><div class="markdown"><p>Let&#39;s start with this great example from the <a href="https://betterexplained.com/articles/intuitive-convolution/"><strong>better explained blog</strong> </a> : Suppose there is a <strong>pandemic</strong> going on and more people are getting sick every day. So, you are a doctor and you have the following <strong>new</strong> patients coming in each day &#40;yes, sadly even elves and fairies can get this disease&#41;: </p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-dbdbcbbe-57fd-497f-b5ba-83b61e87de0b"><div class="markdown"><p>Let&#39;s start with this great example from the <a href="https://betterexplained.com/articles/intuitive-convolution/"><strong>better explained blog</strong> </a> : Suppose there is a <strong>pandemic</strong> going on and more people are getting sick every day. So, you are a doctor and you have the following <strong>new</strong> patients coming in each day &#40;yes, sadly even elves and fairies can get this disease&#41;: </p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-380ba7f0-76e6-47ec-98e2-e6c6a3b7f2d5"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>"👵"</p-v></p-r><p-r><p-k>2</p-k><p-v>"👴🧑"</p-v></p-r><p-r><p-k>3</p-k><p-v>"👩🧔🏼🧝🧚"</p-v></p-r><p-r><p-k>4</p-k><p-v>"👧👴👴👩🧝🧚👩🧓"</p-v></p-r><p-r><p-k>5</p-k><p-v>"👵🧝🧑👴"</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f97f9f46-b5c7-4cee-a69f-1eb53b560952"><div class="markdown"><p>The number of patients increases as the disease spreads.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.tree+object" id="out-380ba7f0-76e6-47ec-98e2-e6c6a3b7f2d5"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>"👵"</p-v></p-r><p-r><p-k>2</p-k><p-v>"👴🧑"</p-v></p-r><p-r><p-k>3</p-k><p-v>"👩🧔🏼🧝🧚"</p-v></p-r><p-r><p-k>4</p-k><p-v>"👧👴👴👩🧝🧚👩🧓"</p-v></p-r><p-r><p-k>5</p-k><p-v>"👵🧝🧑👴"</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-f97f9f46-b5c7-4cee-a69f-1eb53b560952"><div class="markdown"><p>The number of patients increases as the disease spreads.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9243a029-8f8d-4a28-b098-d2a2810a8786"><div class="markdown"><p><strong>Try it:</strong> How many days should the disease go on:  <bond def="len" unique_id="qqyiiyyqmxhm"><input type='range' min='1' max='5' value='3'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9243a029-8f8d-4a28-b098-d2a2810a8786"><div class="markdown"><p><strong>Try it:</strong> How many days should the disease go on:  <bond def="len" unique_id="mcpzjlynfkjf"><input type='range' min='1' max='5' value='3'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2028,9 +2045,9 @@ a:visited {
     					transform: translateY(-4px);
     					display: inline-block;'>5</output></bond> day&#40;s&#41;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-adfc8467-93bf-472e-a9fc-bd502caa5daa"><div class="markdown"><h4 id="But-we-have-a-treatment,-puh&#33;">But we have a treatment, puh&#33;</h4>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-adfc8467-93bf-472e-a9fc-bd502caa5daa"><div class="markdown"><h4 id="But-we-have-a-treatment,-puh&#33;">But we have a treatment, puh&#33;</h4>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f9df01a1-8fb7-4337-9415-9ab56d9c696a"><div class="markdown"><p>The patients all have the same disease that requires the following treatment: </p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-f9df01a1-8fb7-4337-9415-9ab56d9c696a"><div class="markdown"><p>The patients all have the same disease that requires the following treatment: </p>
 <ul>
 <li><p>On the 1st day, the patient receives 1 pill </p>
 </li>
@@ -2041,12 +2058,12 @@ a:visited {
 </ul>
 <p>So something that looks like this: </p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9274ed36-a28e-42f3-879f-167d5afa6fc7"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>"💊"</p-v></p-r><p-r><p-k>2</p-k><p-v>"💊💊"</p-v></p-r><p-r><p-k>3</p-k><p-v>"💊💊💊"</p-v></p-r><p-r><p-k>4</p-k><p-v>"💊💊💊💊"</p-v></p-r><p-r><p-k>5</p-k><p-v>""</p-v></p-r><p-r><p-k>6</p-k><p-v>""</p-v></p-r><p-r><p-k>7</p-k><p-v>""</p-v></p-r><p-r><p-k>8</p-k><p-v>""</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-bb869b27-0bce-4314-b28f-684ccc14f7ea"><div class="markdown"><blockquote>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.tree+object" id="out-9274ed36-a28e-42f3-879f-167d5afa6fc7"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>"💊"</p-v></p-r><p-r><p-k>2</p-k><p-v>"💊💊"</p-v></p-r><p-r><p-k>3</p-k><p-v>"💊💊💊"</p-v></p-r><p-r><p-k>4</p-k><p-v>"💊💊💊💊"</p-v></p-r><p-r><p-k>5</p-k><p-v>""</p-v></p-r><p-r><p-k>6</p-k><p-v>""</p-v></p-r><p-r><p-k>7</p-k><p-v>""</p-v></p-r><p-r><p-k>8</p-k><p-v>""</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-bb869b27-0bce-4314-b28f-684ccc14f7ea"><div class="markdown"><blockquote>
 <p><strong>Try it:</strong> Choose your own treatment plan &#40;you can also chose 0 pills for a certain day&#41;:</p>
 </blockquote>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-88e4551f-9ae1-4a5f-819b-01c43a319981"><div class="markdown"><p><bond def="a1_s" unique_id="rlhrjrmovpwb"><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-88e4551f-9ae1-4a5f-819b-01c43a319981"><div class="markdown"><p><bond def="a1_s" unique_id="vsupcsputkaf"><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 			// weird import to make it faster. The `await import` can still delay execution by one frame if it is already loaded...
 			window.d3format = window.d3format ?? await import("https://cdn.jsdelivr.net/npm/d3-format@2/+esm")
@@ -2135,7 +2152,7 @@ a:visited {
 			return el
 
 			
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a2_s" unique_id="jwihoayxwhnu"><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a2_s" unique_id="qwkfynovubid"><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 			// weird import to make it faster. The `await import` can still delay execution by one frame if it is already loaded...
 			window.d3format = window.d3format ?? await import("https://cdn.jsdelivr.net/npm/d3-format@2/+esm")
@@ -2224,7 +2241,7 @@ a:visited {
 			return el
 
 			
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a3_s" unique_id="cbgvedqilsrt"><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a3_s" unique_id="elbeeddurefv"><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 			// weird import to make it faster. The `await import` can still delay execution by one frame if it is already loaded...
 			window.d3format = window.d3format ?? await import("https://cdn.jsdelivr.net/npm/d3-format@2/+esm")
@@ -2313,7 +2330,7 @@ a:visited {
 			return el
 
 			
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a4_s" unique_id="jajaytfhlfkr"><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a4_s" unique_id="fyayymsrrxwj"><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 			// weird import to make it faster. The `await import` can still delay execution by one frame if it is already loaded...
 			window.d3format = window.d3format ?? await import("https://cdn.jsdelivr.net/npm/d3-format@2/+esm")
@@ -2402,7 +2419,7 @@ a:visited {
 			return el
 
 			
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a5_s" unique_id="dwccwatafyfy"><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a5_s" unique_id="fucxoazfcmvp"><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 			// weird import to make it faster. The `await import` can still delay execution by one frame if it is already loaded...
 			window.d3format = window.d3format ?? await import("https://cdn.jsdelivr.net/npm/d3-format@2/+esm")
@@ -2491,7 +2508,7 @@ a:visited {
 			return el
 
 			
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a6_s" unique_id="zhcypalzteln"><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a6_s" unique_id="jrrgctrmmxmd"><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 			// weird import to make it faster. The `await import` can still delay execution by one frame if it is already loaded...
 			window.d3format = window.d3format ?? await import("https://cdn.jsdelivr.net/npm/d3-format@2/+esm")
@@ -2580,7 +2597,7 @@ a:visited {
 			return el
 
 			
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a7_s" unique_id="mydofookjsbp"><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a7_s" unique_id="egikmtdlmsbb"><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 			// weird import to make it faster. The `await import` can still delay execution by one frame if it is already loaded...
 			window.d3format = window.d3format ?? await import("https://cdn.jsdelivr.net/npm/d3-format@2/+esm")
@@ -2669,7 +2686,7 @@ a:visited {
 			return el
 
 			
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a8_s" unique_id="xvfypfsqwggb"><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond> <bond def="a8_s" unique_id="xfpjhkjwlnkp"><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 			// weird import to make it faster. The `await import` can still delay execution by one frame if it is already loaded...
 			window.d3format = window.d3format ?? await import("https://cdn.jsdelivr.net/npm/d3-format@2/+esm")
@@ -2760,9 +2777,9 @@ a:visited {
 			
 };const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script></bond></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-27bd1602-3ca0-4daf-a9ff-c76ea818ead4"><div class="markdown"><h3 id="But,-how-many-pills-do-we-need-to-stockpile?">But, how many pills do we need to stockpile?</h3>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-27bd1602-3ca0-4daf-a9ff-c76ea818ead4"><div class="markdown"><h3 id="But,-how-many-pills-do-we-need-to-stockpile?">But, how many pills do we need to stockpile?</h3>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-f0d08486-0086-48da-baeb-169f3812d0ea"><div class="markdown"><p>Now as a doctor, you want to be ready: each day you total how many pills your patients need.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-f0d08486-0086-48da-baeb-169f3812d0ea"><div class="markdown"><p>Now as a doctor, you want to be ready: each day you total how many pills your patients need.</p>
 <ul>
 <li><p>On <strong>day 1</strong> you treat <strong>1</strong> patient group&#40;s&#41; with <strong>1</strong> new pills.</p>
 </li>
@@ -2773,17 +2790,17 @@ a:visited {
 </ul>
 <p>Notice how we keep multiplying and adding each day? That running total is exactly a <strong>convolution</strong>&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-572bd8d5-65b0-462e-a143-811f4bfa875e"><div class="markdown"><hr />
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-572bd8d5-65b0-462e-a143-811f4bfa875e"><div class="markdown"><hr />
 <p>Now to make things more visual, move the slider around to see how many pills you need each day&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-1fd4973b-8a25-4ddb-ac6d-3fb444a5ed2c"><div class="markdown"><p><strong>Hint:</strong> In order to administer the treatment in the right order, we need to <strong>flip</strong> patients lists, so they get admitted to the hospital in the right order&#33; So now it looks like this: </p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-1fd4973b-8a25-4ddb-ac6d-3fb444a5ed2c"><div class="markdown"><p><strong>Hint:</strong> In order to administer the treatment in the right order, we need to <strong>flip</strong> patients lists, so they get admitted to the hospital in the right order&#33; So now it looks like this: </p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-a60029d5-ae8d-4704-bef1-076949712c37"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>""</p-v></p-r><p-r><p-k>2</p-k><p-v>""</p-v></p-r><p-r><p-k>3</p-k><p-v>""</p-v></p-r><p-r><p-k>4</p-k><p-v>"👵🧝🧑👴"</p-v></p-r><p-r><p-k>5</p-k><p-v>"👧👴👴👩🧝🧚👩🧓"</p-v></p-r><p-r><p-k>6</p-k><p-v>"👩🧔🏼🧝🧚"</p-v></p-r><p-r><p-k>7</p-k><p-v>"👴🧑"</p-v></p-r><p-r><p-k>8</p-k><p-v>"👵"</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-188f4129-9e9d-46e2-a511-65dba97f52aa"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>1</p-v></p-r><p-r><p-k>2</p-k><p-v>2</p-v></p-r><p-r><p-k>3</p-k><p-v>5</p-v></p-r><p-r><p-k>4</p-k><p-v>8</p-v></p-r><p-r><p-k>5</p-k><p-v>4</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl"># Numeric per-day patient counts (= the lengths of the emoji groups above). The
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.tree+object" id="out-a60029d5-ae8d-4704-bef1-076949712c37"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>""</p-v></p-r><p-r><p-k>2</p-k><p-v>""</p-v></p-r><p-r><p-k>3</p-k><p-v>""</p-v></p-r><p-r><p-k>4</p-k><p-v>"👵🧝🧑👴"</p-v></p-r><p-r><p-k>5</p-k><p-v>"👧👴👴👩🧝🧚👩🧓"</p-v></p-r><p-r><p-k>6</p-k><p-v>"👩🧔🏼🧝🧚"</p-v></p-r><p-r><p-k>7</p-k><p-v>"👴🧑"</p-v></p-r><p-r><p-k>8</p-k><p-v>"👵"</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.tree+object" id="out-188f4129-9e9d-46e2-a511-65dba97f52aa"><pluto-tree class="collapsed Array"><pluto-tree-prefix></pluto-tree-prefix><pluto-tree-items class="Array"><p-r><p-k>1</p-k><p-v>1</p-v></p-r><p-r><p-k>2</p-k><p-v>2</p-v></p-r><p-r><p-k>3</p-k><p-v>5</p-v></p-r><p-r><p-k>4</p-k><p-v>8</p-v></p-r><p-r><p-k>5</p-k><p-v>4</p-v></p-r></pluto-tree-items></pluto-tree></pluto-output><pre class="pl-code"><code class="pl-jl"># Numeric per-day patient counts (= the lengths of the emoji groups above). The
 # figure and the day-by-day text below run on these flat Int counts so they
 # compile to live WebAssembly islands — no emoji string-length work in the kernel.
 patient_counts = (exponential ? [1, 2, 5, 8, 16, 32, 65, 0] : [1, 2, 5, 8, 4, 2, 1, 0])[1:len]</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-bccfdd98-b425-4f8d-a58d-489134851ebd"><div class="markdown"><p><strong>Try it:</strong>: calculate up to day: <bond def="k_conv" unique_id="aqyviacdywlf"><input type='range' min='1' max='17' value='1'><script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-bccfdd98-b425-4f8d-a58d-489134851ebd"><div class="markdown"><p><strong>Try it:</strong>: calculate up to day: <bond def="k_conv" unique_id="hbahynamsavk"><input type='range' min='1' max='17' value='1'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2812,7 +2829,7 @@ patient_counts = (exponential ? [1, 2, 5, 8, 16, 32, 65, 0] : [1, 2, 5, 8, 4, 2,
 <p><strong>Test your understanding</strong>: On what day do you require most pills?</p>
 </blockquote>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-6b243243-8f26-4f2d-8727-564f0701b302"></pluto-output><pre class="pl-code"><code class="pl-jl">begin
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-6b243243-8f26-4f2d-8727-564f0701b302"></pluto-output><pre class="pl-code"><code class="pl-jl">begin
 	# A SIMPLER but faithful WebAssembly-compilable figure of the SAME data the
 	# notebook is about: the 1D CONVOLUTION of the two daily signals (new pills
 	# per day ⋆ new patients per day) = the stockpile of pills you must hold each
@@ -2850,9 +2867,9 @@ patient_counts = (exponential ? [1, 2, 5, 8, 16, 32, 65, 0] : [1, 2, 5, 8, 4, 2,
 	lines!(ax, [day_x, day_x], [0.0, day_y])
 	f
 end</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-0ccf60db-75b2-466d-935e-f39855bc36f7"><div class="markdown"><h2 id="Generating-Code">Generating Code</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-0ccf60db-75b2-466d-935e-f39855bc36f7"><div class="markdown"><h2 id="Generating-Code">Generating Code</h2>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-e4a17824-0e9f-442e-82bc-62b8d46e88e5"><div class="markdown"><p>The following code sets up our initial figure. If you&#39;re interested in drawing graphs in computer science, you can take a look but you don&#39;t need to understand every line.</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-e4a17824-0e9f-442e-82bc-62b8d46e88e5"><div class="markdown"><p>The following code sets up our initial figure. If you&#39;re interested in drawing graphs in computer science, you can take a look but you don&#39;t need to understand every line.</p>
 </div></pluto-output></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">begin
 	# Number of time steps
@@ -2866,7 +2883,7 @@ end</code></pre></div>
 	make_exponential = @bind exponential CheckBox()
 		
 end;</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-472b52d8-e787-4a93-83d8-c53e977a143c"></pluto-output><pre class="pl-code"><code class="pl-jl">begin
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-472b52d8-e787-4a93-83d8-c53e977a143c"></pluto-output><pre class="pl-code"><code class="pl-jl">begin
 	# Number of patients per day (First function) — flipped + left-padded to 8,
 	# exactly as `patients_flipped` is, but built from flat Int counts.
 	numbers_patients = append!([0 for i in 1:8-length(patient_counts)], reverse(patient_counts))
@@ -2880,7 +2897,7 @@ end;</code></pre></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl"># (the figure is built and displayed by the single cell below — keeping all the
 # WasmMakie drawing in the one cell whose VALUE is the Figure lets it ship as a
 # live WebAssembly canvas island)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-e63c92a5-659e-41f7-85a4-c2f3baffcef6"><div class="markdown"><h2 id="Appendix">Appendix</h2>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-e63c92a5-659e-41f7-85a4-c2f3baffcef6"><div class="markdown"><h2 id="Appendix">Appendix</h2>
 </div></pluto-output></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">begin
 	# plotting:
@@ -2893,12 +2910,12 @@ end;</code></pre></div>
 end</code></pre></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl"># (the emoji-pill PNG download is gone — WasmMakie markers are plain shapes,
 # so the visualization is fully self-contained and wasm-compilable)</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9fab3bbb-5c7f-4464-97c9-847f52754845"></pluto-output><pre class="pl-code"><code class="pl-jl">treatment_in = [a1_s, a2_s, a3_s, a4_s, a5_s, a6_s, a7_s, a8_s];</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-da0a4117-629e-42b5-95ae-d49f10769830">draw_all (generic function with 2 methods)</pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-8680db2e-3dda-4aff-a00e-130ac1f4486c">draw_point (generic function with 2 methods)</pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-c2455fae-f733-4e59-b2d0-a76913810f15">draw_grey_points (generic function with 2 methods)</pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-ca75244c-69ac-45c8-aa33-59c05dc4091b">simple_conv (generic function with 1 method)</pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-0dd8235c-c09b-49ae-b02a-4bbb285970a6">4</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-9fab3bbb-5c7f-4464-97c9-847f52754845"></pluto-output><pre class="pl-code"><code class="pl-jl">treatment_in = [a1_s, a2_s, a3_s, a4_s, a5_s, a6_s, a7_s, a8_s];</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-da0a4117-629e-42b5-95ae-d49f10769830">draw_all (generic function with 2 methods)</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-8680db2e-3dda-4aff-a00e-130ac1f4486c">draw_point (generic function with 2 methods)</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-c2455fae-f733-4e59-b2d0-a76913810f15">draw_grey_points (generic function with 2 methods)</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-ca75244c-69ac-45c8-aa33-59c05dc4091b">simple_conv (generic function with 1 method)</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-0dd8235c-c09b-49ae-b02a-4bbb285970a6">4</pluto-output></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">begin
 	_rgba(c) = (Float64(red(c)), Float64(green(c)), Float64(blue(c)), 1.0)
 	color_grey = (0.5, 0.5, 0.5, 1.0)
@@ -2906,7 +2923,7 @@ end</code></pre></div>
 	col_length = length(colors)
 	color_blue = _rgba(ColorSchemes.viridis[116])
 end;</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-c4f25a29-009e-47e4-adc0-18c94e247df4">Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; "plutoui-sidebar aside", "style" =&gt; ""), :tag =&gt; "div", :children =&gt; Any[("&lt;header&gt;\n&lt;span class=\"sidebar-toggle open-sidebar\"&gt;🕹&lt;/span&gt;\n&lt;span class=\"sidebar-toggle closed-sidebar\"&gt;🕹&lt;/span&gt;\nInteractive Sliders\n&lt;/header&gt;\n", MIME type text/html), ("&lt;div class=\"markdown\"&gt;&lt;p&gt;Here are all interactive bits of the notebook at one place. Feel free to change them&amp;#33;&lt;/p&gt;\n&lt;/div&gt;", MIME type text/html)])</pluto-output><pre class="pl-code"><code class="pl-jl">sidebar = Div([
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.reactdomelement+object" id="out-c4f25a29-009e-47e4-adc0-18c94e247df4">Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; "plutoui-sidebar aside", "style" =&gt; ""), :tag =&gt; "div", :children =&gt; Any[("&lt;header&gt;\n&lt;span class=\"sidebar-toggle open-sidebar\"&gt;🕹&lt;/span&gt;\n&lt;span class=\"sidebar-toggle closed-sidebar\"&gt;🕹&lt;/span&gt;\nInteractive Sliders\n&lt;/header&gt;\n", MIME type text/html), ("&lt;div class=\"markdown\"&gt;&lt;p&gt;Here are all interactive bits of the notebook at one place. Feel free to change them&amp;#33;&lt;/p&gt;\n&lt;/div&gt;", MIME type text/html)])</pluto-output><pre class="pl-code"><code class="pl-jl">sidebar = Div([
 	@htl("""
 	&lt;header&gt;
 	&lt;span class="sidebar-toggle open-sidebar"&gt;🕹&lt;/span&gt;
@@ -2918,7 +2935,7 @@ end;</code></pre></div>
 	Here are all interactive bits of the notebook at one place. Feel free to change them!
 	"""
 ], class="plutoui-sidebar aside")</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-110068f5-0433-40bc-ab9e-cafe8fa3cc68">Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; "plutoui-sidebar aside third", "style" =&gt; ""), :tag =&gt; "div", :children =&gt; Any[("&lt;div class=\"markdown\"&gt;&lt;p&gt;&lt;strong&gt;Choose a day:&lt;/strong&gt;&lt;/p&gt;\n&lt;/div&gt;", MIME type text/html), ("&lt;bond def=\"k_conv\" unique_id=\"aqyviacdywlf\"&gt;&lt;input type='range' min='1' max='17' value='1'&gt;&lt;script&gt;\n\t\t\t\t\tconst input_el = currentScript.previousElementSibling\n\t\t\t\t\tconst output_el = currentScript.nextElementSibling\n\t\t\t\t\tconst displays = [\"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\", \"11\", \"12\", \"13\", \"14\", \"15\", \"16\", \"17\"]\n\n\t\t\t\t\tlet update_output = () =&gt; {\n\t\t\t\t\t\toutput_el.value = displays[input_el.valueAsNumber - 1]\n\t\t\t\t\t}\n\t\t\t\t\t\n\t\t\t\t\tinput_el.addEventListener(\"input\", update_output)\n\t\t\t\t\t// We also poll for changes because the `input_el.value` can change from the outside, e.g. https://github.com/JuliaPluto/PlutoUI.jl/issues/277\n\t\t\t\t\tlet id = setInterval(update_output, 200)\n\t\t\t\t\tinvalidation.then(() =&gt; {\n\t\t\t\t\t\tclearInterval(id)\n\t\t\t\t\t\tinput_el.removeEventListener(\"input\", update_output)\n\t\t\t\t\t})\n\t\t\t\t\t&lt;/script&gt;&lt;output style='\n\t\t\t\t\t\tfont-family: system-ui;\n\t\t\t\t\t\tfont-variant-numeric: tabular-nums;\n    \t\t\t\t\tfont-size: 15px;\n    \t\t\t\t\tmargin-left: 3px;\n    \t\t\t\t\ttransform: translateY(-4px);\n    \t\t\t\t\tdisplay: inline-block;'&gt;1&lt;/output&gt;&lt;/bond&gt;", MIME type text/html), ("&lt;div class=\"markdown\"&gt;&lt;p&gt;&lt;strong&gt;Choose how long the pandemic is:&lt;/strong&gt;&lt;/p&gt;\n&lt;/div&gt;", MIME type text/html), ("&lt;bond def=\"len\" unique_id=\"qqyiiyyqmxhm\"&gt;&lt;input type='range' min='1' max='5' value='3'&gt;&lt;script&gt;\n\t\t\t\t\tconst input_el = currentScript.previousElementSibling\n\t\t\t\t\tconst output_el = currentScript.nextElementSibling\n\t\t\t\t\tconst displays = [\"3\", \"4\", \"5\", \"6\", \"7\"]\n\n\t\t\t\t\tlet update_output = () =&gt; {\n\t\t\t\t\t\toutput_el.value = displays[input_el.valueAsNumber - 1]\n\t\t\t\t\t}\n\t\t\t\t\t\n\t\t\t\t\tinput_el.addEventListener(\"input\", update_output)\n\t\t\t\t\t// We also poll for changes because the `input_el.value` can change from the outside, e.g. https://github.com/JuliaPluto/PlutoUI.jl/issues/277\n\t\t\t\t\tlet id = setInterval(update_output, 200)\n\t\t\t\t\tinvalidation.then(() =&gt; {\n\t\t\t\t\t\tclearInterval(id)\n\t\t\t\t\t\tinput_el.removeEventListener(\"input\", update_output)\n\t\t\t\t\t})\n\t\t\t\t\t&lt;/script&gt;&lt;output style='\n\t\t\t\t\t\tfont-family: system-ui;\n\t\t\t\t\t\tfont-variant-numeric: tabular-nums;\n    \t\t\t\t\tfont-size: 15px;\n    \t\t\t\t\tmargin-left: 3px;\n    \t\t\t\t\ttransform: translateY(-4px);\n    \t\t\t\t\tdisplay: inline-block;'&gt;5&lt;/output&gt;&lt;/bond&gt;", MIME type text/html), ("&lt;div class=\"markdown\"&gt;&lt;p&gt;&lt;strong&gt;Change the treatment:&lt;/strong&gt;&lt;/p&gt;\n&lt;/div&gt;", MIME type text/html), ("&lt;div class=\"markdown\"&gt;&lt;p&gt;&lt;bond def=\"a1_s\" unique_id=\"rlhrjrmovpwb\"&gt;&lt;script&gt;\n\t\t\t// weird import to make it faster. The `await import` can still delay execution by one frame if it is already loaded...\n\t\t\twindow.d3format = window.d3format ?? await import(\"https://cdn.jsdelivr.net/npm/d3-format@2/+esm\")\n\n\t\t\tconst argmin = xs =&gt; xs.indexOf(Math.min(...xs))\n\t\t\tconst closest_index = (xs, y) =&gt; argmin(xs.map(x =&gt; Math.abs(x-y)))\n\n\t\t\tconst values = [0, 1, 2, 3, 4, 5, 6]\n\n\t\t\tconst el = html`\n\t\t\t&lt;span title=\"Click and drag this number left or right!\" style=\"cursor: col-resize;\n\t\t\ttouch-action: none;\n\t\t\tbackground: rgb(252, 209, 204);\n\t\t\tcolor: black;\n\t\t\tpadding: 0em .2em;\n\t\t\tborder-radius: .3em;\n\t\t\tfont-weight: bold;\n\t\t\tfont-family: system-ui, sans-serif;\n    \t\tfont-variant-numeric: tabular-nums;\n\t\t\t\"&gt;1&lt;/span&gt;\n\t\t\t`\n\n\n\n\t\t\tlet old_x = 0\n\t\t\tlet old_index = 0\n\t\t\tconst initial_index = closest_index(values, 1)\n\t\t\tlet current_index = initial_index\n\n\t\t\tconst formatter = s =&gt; \"\" + d3format.format(\"\")(s) + \"\"\n\n\n\t\t\tObj</pluto-output><pre class="pl-code"><code class="pl-jl">sidebar2 = Div([
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.reactdomelement+object" id="out-110068f5-0433-40bc-ab9e-cafe8fa3cc68">Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; "plutoui-sidebar aside third", "style" =&gt; ""), :tag =&gt; "div", :children =&gt; Any[("&lt;div class=\"markdown\"&gt;&lt;p&gt;&lt;strong&gt;Choose a day:&lt;/strong&gt;&lt;/p&gt;\n&lt;/div&gt;", MIME type text/html), ("&lt;bond def=\"k_conv\" unique_id=\"hbahynamsavk\"&gt;&lt;input type='range' min='1' max='17' value='1'&gt;&lt;script&gt;\n\t\t\t\t\tconst input_el = currentScript.previousElementSibling\n\t\t\t\t\tconst output_el = currentScript.nextElementSibling\n\t\t\t\t\tconst displays = [\"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\", \"11\", \"12\", \"13\", \"14\", \"15\", \"16\", \"17\"]\n\n\t\t\t\t\tlet update_output = () =&gt; {\n\t\t\t\t\t\toutput_el.value = displays[input_el.valueAsNumber - 1]\n\t\t\t\t\t}\n\t\t\t\t\t\n\t\t\t\t\tinput_el.addEventListener(\"input\", update_output)\n\t\t\t\t\t// We also poll for changes because the `input_el.value` can change from the outside, e.g. https://github.com/JuliaPluto/PlutoUI.jl/issues/277\n\t\t\t\t\tlet id = setInterval(update_output, 200)\n\t\t\t\t\tinvalidation.then(() =&gt; {\n\t\t\t\t\t\tclearInterval(id)\n\t\t\t\t\t\tinput_el.removeEventListener(\"input\", update_output)\n\t\t\t\t\t})\n\t\t\t\t\t&lt;/script&gt;&lt;output style='\n\t\t\t\t\t\tfont-family: system-ui;\n\t\t\t\t\t\tfont-variant-numeric: tabular-nums;\n    \t\t\t\t\tfont-size: 15px;\n    \t\t\t\t\tmargin-left: 3px;\n    \t\t\t\t\ttransform: translateY(-4px);\n    \t\t\t\t\tdisplay: inline-block;'&gt;1&lt;/output&gt;&lt;/bond&gt;", MIME type text/html), ("&lt;div class=\"markdown\"&gt;&lt;p&gt;&lt;strong&gt;Choose how long the pandemic is:&lt;/strong&gt;&lt;/p&gt;\n&lt;/div&gt;", MIME type text/html), ("&lt;bond def=\"len\" unique_id=\"mcpzjlynfkjf\"&gt;&lt;input type='range' min='1' max='5' value='3'&gt;&lt;script&gt;\n\t\t\t\t\tconst input_el = currentScript.previousElementSibling\n\t\t\t\t\tconst output_el = currentScript.nextElementSibling\n\t\t\t\t\tconst displays = [\"3\", \"4\", \"5\", \"6\", \"7\"]\n\n\t\t\t\t\tlet update_output = () =&gt; {\n\t\t\t\t\t\toutput_el.value = displays[input_el.valueAsNumber - 1]\n\t\t\t\t\t}\n\t\t\t\t\t\n\t\t\t\t\tinput_el.addEventListener(\"input\", update_output)\n\t\t\t\t\t// We also poll for changes because the `input_el.value` can change from the outside, e.g. https://github.com/JuliaPluto/PlutoUI.jl/issues/277\n\t\t\t\t\tlet id = setInterval(update_output, 200)\n\t\t\t\t\tinvalidation.then(() =&gt; {\n\t\t\t\t\t\tclearInterval(id)\n\t\t\t\t\t\tinput_el.removeEventListener(\"input\", update_output)\n\t\t\t\t\t})\n\t\t\t\t\t&lt;/script&gt;&lt;output style='\n\t\t\t\t\t\tfont-family: system-ui;\n\t\t\t\t\t\tfont-variant-numeric: tabular-nums;\n    \t\t\t\t\tfont-size: 15px;\n    \t\t\t\t\tmargin-left: 3px;\n    \t\t\t\t\ttransform: translateY(-4px);\n    \t\t\t\t\tdisplay: inline-block;'&gt;5&lt;/output&gt;&lt;/bond&gt;", MIME type text/html), ("&lt;div class=\"markdown\"&gt;&lt;p&gt;&lt;strong&gt;Change the treatment:&lt;/strong&gt;&lt;/p&gt;\n&lt;/div&gt;", MIME type text/html), ("&lt;div class=\"markdown\"&gt;&lt;p&gt;&lt;bond def=\"a1_s\" unique_id=\"vsupcsputkaf\"&gt;&lt;script&gt;\n\t\t\t// weird import to make it faster. The `await import` can still delay execution by one frame if it is already loaded...\n\t\t\twindow.d3format = window.d3format ?? await import(\"https://cdn.jsdelivr.net/npm/d3-format@2/+esm\")\n\n\t\t\tconst argmin = xs =&gt; xs.indexOf(Math.min(...xs))\n\t\t\tconst closest_index = (xs, y) =&gt; argmin(xs.map(x =&gt; Math.abs(x-y)))\n\n\t\t\tconst values = [0, 1, 2, 3, 4, 5, 6]\n\n\t\t\tconst el = html`\n\t\t\t&lt;span title=\"Click and drag this number left or right!\" style=\"cursor: col-resize;\n\t\t\ttouch-action: none;\n\t\t\tbackground: rgb(252, 209, 204);\n\t\t\tcolor: black;\n\t\t\tpadding: 0em .2em;\n\t\t\tborder-radius: .3em;\n\t\t\tfont-weight: bold;\n\t\t\tfont-family: system-ui, sans-serif;\n    \t\tfont-variant-numeric: tabular-nums;\n\t\t\t\"&gt;1&lt;/span&gt;\n\t\t\t`\n\n\n\n\t\t\tlet old_x = 0\n\t\t\tlet old_index = 0\n\t\t\tconst initial_index = closest_index(values, 1)\n\t\t\tlet current_index = initial_index\n\n\t\t\tconst formatter = s =&gt; \"\" + d3format.format(\"\")(s) + \"\"\n\n\n\t\t\tObj</pluto-output><pre class="pl-code"><code class="pl-jl">sidebar2 = Div([
 	md""" **Choose a day:**""",
 	k_slider,
 	md"""**Choose how long the pandemic is:**""",
@@ -2928,7 +2945,7 @@ end;</code></pre></div>
 	md"""**Make the pandemic exponential:** $(make_exponential)""",
 	md"""**Show the stairs** $(show_stairs)"""
 ], class="plutoui-sidebar aside third")</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" id="out-9ad51efd-a487-4153-ac3a-077ae99905bc"><style>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9ad51efd-a487-4153-ac3a-077ae99905bc"><style>
 	div.plutoui-sidebar.aside {
 		position: fixed;
 		right: 1rem;
@@ -2980,7 +2997,7 @@ end;</code></pre></div>
 	}
 	
 </style>
-<script>(function(){const currentScript=document.currentScript;const invalidation=new Promise(function(){});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 	let listener = event => {
 		if (event.target.classList.contains("sidebar-toggle")) {
@@ -3063,12 +3080,34 @@ end;</code></pre></div>
 &lt;/script&gt;
 """</code></pre></div>
 </div>
-<script src="__PI_ASSETS_BASE__/convolution_1d.islands/shim.js"></script>
-<script>
+<script id="snapshot-file-protocol-warning">
 (function () {
+  if (window.location.protocol !== "file:") return;
+  function showSnapshotFileWarning() {
+    if (document.getElementById("snapshot-file-protocol-warning-banner")) return;
+    var banner = document.createElement("div");
+    banner.id = "snapshot-file-protocol-warning-banner";
+    banner.setAttribute("role", "alert");
+    banner.style.cssText = "position:fixed;z-index:2147483647;left:16px;right:16px;top:16px;padding:16px 20px;border:2px solid #b45309;border-radius:12px;background:#fffbeb;color:#451a03;font:600 16px/1.45 system-ui,sans-serif;box-shadow:0 12px 35px #0003";
+    banner.textContent = "This directory-style Snapshot export was opened directly from disk, so the browser cannot load its neighboring WebAssembly assets. Export with single_file=true for one directly openable HTML file, or serve this export directory over HTTP.";
+    document.body.prepend(banner);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", showSnapshotFileWarning, { once: true });
+  else showSnapshotFileWarning();
+})();
+</script><script data-therapy-rerun="blocking" src="__PI_ASSETS_BASE__/convolution_1d.islands/shim.js"></script>
+<script data-therapy-rerun>
+(function () {
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+  }, { once: true, signal: lifecycle.signal });
   function collectBonds() {
     const vals = {};
-    document.querySelectorAll("bond[def]").forEach(function (b) {
+    root.querySelectorAll("bond[def]").forEach(function (b) {
       const inputs = Array.from(b.querySelectorAll("input,select,textarea"));
       const valueInputs = inputs.filter(function (inp) {
         return inp.type !== "submit" && inp.type !== "reset";
@@ -3113,59 +3152,161 @@ end;</code></pre></div>
     return vals;
   }
   async function rerender() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
     if (window.__pi_renderAll) { try { await window.__pi_renderAll(collectBonds()); } catch (e) { console.warn(e); } }
   }
   document.addEventListener("input", function (e) {
-    if (e.target.closest && e.target.closest("bond[def]")) rerender();
-  }, true);
+    var bond = e.target.closest && e.target.closest("bond[def]");
+    if (bond && root.contains(bond)) rerender();
+  }, { capture: true, signal: lifecycle.signal });
   // Pluto's Button dispatches a non-bubbling `input` event on its wrapper and
   // stops the click at the button. Capture the click, then rerender after the
   // widget's target-phase handler increments the wrapper's numeric value.
   document.addEventListener("click", function (e) {
-    if (e.target.closest && e.target.closest('bond[def] input[type="button"]'))
+    var button = e.target.closest && e.target.closest('bond[def] input[type="button"]');
+    if (button && root.contains(button))
       setTimeout(rerender, 0);
-  }, true);
-  (function wait() { window.__pi_renderAll ? rerender() : setTimeout(wait, 50); })();
+  }, { capture: true, signal: lifecycle.signal });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    window.__pi_renderAll ? rerender() : (waitTimer = setTimeout(wait, 50));
+  })();
 })();
 </script>
 
-<script>
+<script data-therapy-rerun>
 (function () {
-  function render(root) { (root || document).querySelectorAll(".tex").forEach(function (s) {
+  const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  let waitTimer = null;
+  let observer = null;
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+    if (waitTimer !== null) clearTimeout(waitTimer);
+    if (observer) observer.disconnect();
+  }, { once: true, signal: lifecycle.signal });
+  function render() { root.querySelectorAll(".tex").forEach(function (s) {
     if (s.dataset.r) return;
     var t = s.textContent.trim();
     var disp = t.indexOf("$$") === 0;
     t = t.replace(/^\$\$?/, "").replace(/\$\$?$/, "");
     try { katex.render(t, s, { displayMode: disp, throwOnError: false }); s.dataset.r = "1"; } catch (e) {}
   }); }
-  (function wait() { window.katex ? render() : setTimeout(wait, 80); })();
-  new MutationObserver(function () { window.katex && render(); }).observe(document.body, { childList: true, subtree: true });
+  (function wait() {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    window.katex ? render() : (waitTimer = setTimeout(wait, 80));
+  })();
+  observer = new MutationObserver(function () { window.katex && render(); });
+  observer.observe(root, { childList: true, subtree: true });
 })();
 </script>
 
-<script type="module">
-import { parser } from "https://esm.sh/@plutojl/lezer-julia@1.2.0";
-import { highlightTree, classHighlighter } from "https://esm.sh/@lezer/highlight@1.2.3";
-const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-function hl(code) {
-  const tree = parser.parse(code); let out = "", pos = 0;
+<script data-therapy-rerun>
+(function () {
+  const script = document.currentScript;
+  const root = (script && script.closest(".snap-notebook")) || document;
+  const lifecycle = new AbortController();
+  window.addEventListener("therapy:router:before-swap", function () {
+    lifecycle.abort();
+  }, { once: true, signal: lifecycle.signal });
+  Promise.all([
+    import("https://esm.sh/@plutojl/lezer-julia@1.2.0?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3"),
+    import("https://esm.sh/@lezer/highlight@1.2.3?deps=@lezer/common@1.5.2"),
+    import("https://esm.sh/@lezer/common@1.5.2")
+  ]).then(function (modules) {
+    if (lifecycle.signal.aborted || !root.isConnected) return;
+    const parser = modules[0].parser;
+    const highlightTree = modules[1].highlightTree;
+    const classHighlighter = modules[1].classHighlighter;
+    const parseMixed = modules[2].parseMixed;
+    const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// Pluto's editor uses parseMixed so a Julia tagged/call string can be parsed by
+// the language it contains. Keep that proven AST/range approach here: HTML tags,
+// <script> JavaScript, and <style> CSS are highlighted without ever executing the
+// source. Plain triple strings remain Julia strings.
+    function htmlTag(node, read) {
+  if (node.name !== "NsStringLiteral" && node.name !== "StringLiteral") return "";
+  if (node.name === "NsStringLiteral" && node.firstChild)
+    return read(node.firstChild.from, node.firstChild.to);
+  const args = node.parent;
+  const owner = args && args.name === "Arguments" ? args.parent : null;
+  if (owner && owner.name === "CallExpression" && owner.firstChild)
+    return read(owner.firstChild.from, owner.firstChild.to);
+  if (owner && owner.name === "MacrocallExpression") {
+    const macro = owner.getChild("MacroIdentifier");
+    if (macro) return read(macro.from, macro.to);
+  }
+  return "";
+    }
+    const isHtmlTag = tag => tag === "html" || tag === "@htl" || tag === "HTML" || tag === "Base.HTML";
+    function containsEmbeddedHtml(tree, code) {
+  const cursor = tree.cursor();
+  do {
+    if (isHtmlTag(htmlTag(cursor.node, (from, to) => code.slice(from, to)))) return true;
+  } while (cursor.next());
+  return false;
+    }
+    let mixedParserPromise;
+    function loadMixedParser() {
+  return mixedParserPromise ||= import("https://esm.sh/@codemirror/lang-html@6.4.11?deps=@lezer/common@1.5.2,@lezer/highlight@1.2.3").then(({ htmlLanguage }) =>
+    parser.configure({ wrap: parseMixed((cursor, input) => {
+  const node = cursor.node;
+  const tag = htmlTag(node, (from, to) => input.read(from, to));
+  if (!isHtmlTag(tag)) return null;
+  const firstDelimiter = node.getChild('"'.repeat(3)) || node.getChild('"');
+  const lastDelimiter = node.lastChild;
+  if (!firstDelimiter || !lastDelimiter) return null;
+  const from = firstDelimiter.to, to = Math.min(lastDelimiter.from, input.length);
+  if (from >= to) return null;
+  const overlay = [];
+  let start = from;
+  if (node.firstChild) {
+    const child = node.firstChild.cursor();
+    do {
+      if (start < child.from) overlay.push({ from: start, to: child.from });
+      start = child.to;
+    } while (child.nextSibling());
+  }
+  if (start < to) overlay.push({ from: start, to });
+  return { parser: htmlLanguage.parser, overlay };
+    }) })
+  );
+    }
+    async function hl(code) {
+  const juliaTree = parser.parse(code);
+  const tree = containsEmbeddedHtml(juliaTree, code) ? (await loadMixedParser()).parse(code) : juliaTree;
+  let out = "", pos = 0;
   highlightTree(tree, classHighlighter, (from, to, cls) => {
     if (from > pos) out += esc(code.slice(pos, from));
     out += '<span class="' + cls + '">' + esc(code.slice(from, to)) + '</span>'; pos = to;
   });
   out += esc(code.slice(pos)); return out;
-}
-document.querySelectorAll("code.pl-jl").forEach(el => {
-  try { el.innerHTML = hl(el.textContent); } catch (e) { console.warn("pl-hl", e); }
-});
+    }
+    root.querySelectorAll("code.pl-jl:not([data-snapshot-highlighted])").forEach(async el => {
+      if (lifecycle.signal.aborted || !el.isConnected) return;
+      try {
+        el.innerHTML = await hl(el.textContent);
+        if (!lifecycle.signal.aborted && el.isConnected) el.dataset.snapshotHighlighted = "1";
+      } catch (e) { if (!lifecycle.signal.aborted) console.warn("pl-hl", e); }
+    });
+  }).catch(function (e) {
+    if (!lifecycle.signal.aborted) console.warn("pl-hl", e);
+  });
+})();
 </script>
 
-<script>
+<script data-therapy-rerun>
+(function () {
+const root = (document.currentScript && document.currentScript.closest(".snap-notebook")) || document;
+const lifecycle = new AbortController();
+window.addEventListener("therapy:router:before-swap", function () { lifecycle.abort(); },
+  { once: true, signal: lifecycle.signal });
 document.addEventListener("click", function (e) {
   if (!e.target.closest) return;
   var pre = e.target.closest("pluto-tree > pluto-tree-prefix");
-  if (pre && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
-});
+  if (pre && root.contains(pre) && pre.parentElement) pre.parentElement.classList.toggle("collapsed");
+}, { signal: lifecycle.signal });
+})();
 </script>
 
 </div>

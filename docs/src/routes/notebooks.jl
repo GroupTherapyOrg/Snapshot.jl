@@ -35,22 +35,22 @@ import JSON
     Div(:class => "space-y-10",
         Div(:class => "space-y-4",
             H1(:class => "sn-display text-4xl sm:text-5xl font-semibold text-base-content", "Featured Notebooks"),
-            P(:class => "text-base-content/60 max-w-3xl leading-relaxed",
+            P(:class => "text-base-content/65 max-w-3xl leading-relaxed",
                 "Interactive ",
-                A(:href => "https://plutojl.org", :target => "_blank", :class => "link link-primary", "Pluto.jl"),
+                A(:href => "https://plutojl.org", :target => "_blank", :rel => "noopener noreferrer", :class => "link link-primary", "Pluto.jl"),
                 " notebooks compiled to WebAssembly islands and hosted inline as native Therapy components. ",
-                "Drag sliders, inspect matrices, and switch themes in the top bar without a Julia server."),
+                "Drag sliders, inspect matrices, and switch between light and dark themes in the top bar without a Julia server."),
             tot_cells > 0 ?
                 P(:class => "text-sm text-primary font-medium font-mono",
                     "$(tot_int)/$(tot_cells) interactive cells verified across $(n_interactive_nb) notebooks") : nothing,
-            Div(:class => "rounded-box border border-base-300 bg-base-100 px-4 py-3 text-sm text-base-content/70 max-w-3xl",
+            Div(:class => "sn-card px-4 py-3 text-sm text-base-content/70 max-w-3xl",
                 Strong("Note: "),
                 "Notebooks run real Julia code compiled by ",
-                A(:href => "https://github.com/GroupTherapyOrg/WasmTarget.jl", :target => "_blank", :class => "link link-primary", "WasmTarget.jl"),
+                A(:href => "https://github.com/GroupTherapyOrg/WasmTarget.jl", :target => "_blank", :rel => "noopener noreferrer", :class => "link link-primary", "WasmTarget.jl"),
                 " v0.7 (including ", Code(:class => "sn-mono text-xs", "LinearAlgebra"), ", ",
                 Code(:class => "sn-mono text-xs", "Statistics"), ", ",
                 Code(:class => "sn-mono text-xs", "Random"), ", and ",
-                A(:href => "https://github.com/GroupTherapyOrg/WasmMakie.jl", :target => "_blank", :class => "link link-primary", "WasmMakie"),
+                A(:href => "https://github.com/GroupTherapyOrg/WasmMakie.jl", :target => "_blank", :rel => "noopener noreferrer", :class => "link link-primary", "WasmMakie"),
                 " figures). Featured Pluto originals are lightly adapted where needed while preserving the full math and visuals.")
         ),
         isempty(entries) ?
@@ -62,17 +62,17 @@ import JSON
                     href = "$(base)/notebooks/$(replace(e["slug"], " " => "%20"))/"
                     cover = covers[mod1(length(get(e, "slug", "x")), 4)]
                     kind_label = status == "interactive" ? "WasmGC Island" : "Static SSR"
-                    card_inner = Div(:class => "bg-base-100 rounded-box sn-bubble sn-bubble-hover overflow-hidden flex flex-col h-full",
+                    card_inner = Div(:class => "sn-card sn-card-hover overflow-hidden flex flex-col h-full",
                         Div(:class => "sn-cover $(cover)",
                             Span(:class => "sn-kind sn-mono", kind_label)),
                         Div(:class => "p-5 flex flex-col gap-2.5 flex-1",
                             Div(:class => "flex items-start justify-between gap-2",
                                 H3(:class => "sn-display text-lg font-semibold text-base-content leading-snug", e["title"]),
                                 badge(e)),
-                            P(:class => "text-sm text-base-content/60 leading-relaxed flex-1 line-clamp-3",
+                            P(:class => "text-sm text-base-content/65 leading-relaxed flex-1 line-clamp-3",
                                 get(e, "description", "")),
                             status == "failed" ?
-                                Pre(:class => "text-xs bg-error/10 text-error p-2 rounded overflow-x-auto",
+                                Pre(:class => "text-xs bg-error/10 text-error p-2 rounded-lg overflow-x-auto",
                                     Code(get(e, "error", "unknown error"))) :
                                 Span(:class => "text-sm text-primary font-medium mt-auto", "Open notebook ->"))
                     )
