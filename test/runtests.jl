@@ -14,7 +14,7 @@ const HAS_NODE = Sys.which("node") !== nothing
     project = Pkg.TOML.parsefile(joinpath(root, "Project.toml"))
     docs_project = Pkg.TOML.parsefile(joinpath(root, "docs", "Project.toml"))
     @test !haskey(project, "sources")
-    @test project["compat"]["WasmTarget"] == "0.7"
+    @test project["compat"]["WasmTarget"] == "0.7.1"
     @test project["compat"]["NodeJS_24_jll"] == "=24.18.0"
     @test !haskey(docs_project, "sources")
     @test docs_project["compat"]["Therapy"] in ("0.2.6", "0.4")
