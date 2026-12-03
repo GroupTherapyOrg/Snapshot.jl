@@ -20,8 +20,3 @@ here explicitly.
   origin isolated from sessions, administration APIs, and other authors.
 - Commit or checksum-lock compiler inputs and CI actions when reproducible
   publishing or provenance matters.
-
-`snapshot.show` is a separately operated hosting service. Package vulnerability
-reports belong here; service-specific reports should use the private reporting
-channel published by that service and must not include user content in a public
-issue.
