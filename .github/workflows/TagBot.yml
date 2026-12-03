@@ -1,0 +1,34 @@
+name: TagBot
+
+on:
+  issue_comment:
+    types:
+      - created
+  workflow_dispatch:
+  schedule:
+    - cron: 0 * * * *
+
+permissions:
+  contents: write
+
+jobs:
+  TagBot:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.actor == 'JuliaTagBot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: JuliaRegistries/TagBot@v1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          ssh: ${{ secrets.DOCUMENTER_KEY }}
+          changelog: |
+            ## {{ package }} {{ version }}
+            {% if previous_release %}
+
+            [Diff since {{ previous_release }}]({{ compare_url }})
+            {% endif %}
+            {% if custom %}
+
+            {{ custom }}
+            {% endif %}
+
+            See [CHANGELOG.md](https://github.com/GroupTherapyOrg/Snapshot.jl/blob/main/CHANGELOG.md) for the full changelog.
