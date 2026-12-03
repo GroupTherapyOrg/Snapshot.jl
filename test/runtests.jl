@@ -1098,4 +1098,36 @@ end
     @test !Snapshot._funcdef_hoistable(ex_closing, Set([:sx, :shear]))
 end
 
+@testset "multi-notebook runtime isolation, scoped ToC, reactdomelement & published_objects" begin
+    shim_src = read(joinpath(dirname(@__DIR__), "assets", "shim.js"), String)
+    @test occursin("window.__snapshotIslandRuntimes", shim_src)
+    @test occursin("root.__pi_renderAll", shim_src)
+    @test occursin("window.__snapshotIslandRuntime?.dispose?.()", shim_src)
+    @test occursin("if (window.fetch === fetch_wrapper) window.fetch = orig_fetch", shim_src)
+
+    exporter_src = read(joinpath(dirname(@__DIR__), "src", "exporter.jl"), String)
+    @test occursin("function _react_dom_html", exporter_src)
+    @test occursin("function _published_objects_js", exporter_src)
+    @test occursin("application/vnd.pluto.reactdomelement+object", exporter_src)
+    @test occursin("data-has-toc=\"1\"", exporter_src)
+    @test occursin("snap-toc-layout", exporter_src)
+    @test occursin("@container snap-notebook", exporter_src)
+    @test occursin(r"position:\s*sticky", exporter_src)
+    @test occursin("use strict", exporter_src)
+    @test occursin("__run.call(undefined)", exporter_src)
+    @test occursin("pluto-cell", exporter_src)
+
+    # Verify real exported notebooks render TwoColumn / Sidebar / WideCell as real HTML
+    # with zero raw Dict{Symbol, Any} dumps and emit scoped TableOfContents layouts.
+    for slug in ("fractals", "convolution_1d", "PlutoUI.jl")
+        fp = joinpath(dirname(@__DIR__), "docs", "notebooks-static", slug * ".fragment.html")
+        if isfile(fp)
+            frag = read(fp, String)
+            @test !occursin("Dict{Symbol", frag)
+            @test occursin("data-has-toc=\"1\"", frag)
+            @test occursin("snap-toc-layout", frag)
+        end
+    end
+end
+
 println("SNAPSHOT TESTS DONE")

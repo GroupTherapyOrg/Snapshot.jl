@@ -717,44 +717,66 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
             "</p></header></jlerror>",
         )
     end
-    has_toc = false
-    cells_io = IOBuffer()
-    for id in notebook.cell_order
-        cell = get(notebook.cells_dict, id, nothing)
-        cell === nothing && continue
-        cid = string(id)
-        code = cell.code
-        folded = cell.code_folded
-        body = cell.output.body
-        mime = string(cell.output.mime)
-        bodystr = body isa AbstractString ? body : ""
-        # Pluto runs each cell <script> in an ISOLATED scope with `currentScript` (the
-        # script element) and `invalidation` (a cleanup promise) bound as locals. Our
-        # lean export would otherwise run them as plain GLOBAL inline scripts → top-level
-        # `const input_el = …` collides across cells ("already declared") and bare
-        # `currentScript`/`invalidation` are undefined. Wrap each inline output <script>
-        # in an IIFE binding those, mimicking Pluto's runner — fixes e.g. Slider
-        # show_value (its script wires the input to update the displayed <output>).
-        bodystr = replace(bodystr, r"<script([^>]*)>(.*?)</script>"s => function (whole)
+    function _published_objects_js(cell)
+        pub = hasproperty(cell, :published_objects) ? cell.published_objects : nothing
+        if !(pub isa AbstractDict) || isempty(pub)
+            return "const getPublishedObject=function(){return undefined;};"
+        end
+        entries = Dict{String, Any}()
+        for (k, v) in pub
+            ks = string(k)
+            if v isa AbstractVector{UInt8}
+                entries[ks] = Dict{String, Any}("__b64" => base64encode(v))
+            elseif v isa AbstractString || v isa Number || v isa Bool || v === nothing ||
+                   v isa AbstractArray || v isa AbstractDict
+                entries[ks] = Dict{String, Any}("v" => v)
+            end
+        end
+        isempty(entries) && return "const getPublishedObject=function(){return undefined;};"
+        raw_json = replace(JSON.json(entries), "</" => "<\\/")
+        return string(
+            "const __pub=", raw_json, ";",
+            "const getPublishedObject=function(id){var e=__pub[id];if(!e)return undefined;",
+            "if(e.__b64){var b=atob(e.__b64),u=new Uint8Array(b.length);",
+            "for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}return e.v;};",
+        )
+    end
+
+    function _wrap_cell_scripts(html_str::AbstractString, pub_js::AbstractString)
+        return replace(html_str, r"<script([^>]*)>(.*?)</script>"s => function (whole)
             m = match(r"<script([^>]*)>(.*?)</script>"s, whole)
             attrs, inner = m.captures
             # External resources keep their original tag. Only Pluto's inline
             # output programs need the isolated execution scope below.
             occursin(r"\bsrc\s*="i, attrs) && return whole
+            # PlutoUI.WideCell injects an editor-only ResizeObserver script querying
+            # <pluto-cell> / <pluto-editor> inside .pui-big-wrapper. Snapshot cells already fill the column; skip it.
+            (occursin("closest(\"pluto-cell\")", inner) && occursin("closest(\"pluto-editor\")", inner) && !occursin("plutoui-toc", inner)) && return ""
             # capture currentScript DURING parse (valid only then), but DEFER the body to
             # DOMContentLoaded — at parse time the script's following siblings (e.g. the
             # Slider's <output>) aren't in the DOM yet, so currentScript.nextElementSibling
-            # would be null. Wrapping the body in __run() also makes top-level `return`s legal.
-            string("<script data-therapy-rerun", attrs, ">(function(){",
+            # would be null. Strict mode keeps `this === undefined` inside `__run()` (matching
+            # Pluto's runner on first execution, which widgets like PlutoImageCoordinatePicker
+            # rely on via `this ?? html\`...\``).
+            string("<script data-therapy-rerun", attrs, ">(function(){\"use strict\";",
                 "const currentScript=document.currentScript;",
                 "let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});",
                 "window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});",
+                pub_js,
                 # Observable's `html` helper is available inside Pluto's runner,
-                # but not in a lean static page. This covers the DOM-returning
-                # widget programs emitted by PlutoUI (for example Scrubbable).
+                # but not in a lean static page. Trim surrounding whitespace-only
+                # text nodes (matching Observable htl.html) and support DOM Node
+                # interpolation so widgets like Scrubbable and PlutoImageCoordinatePicker
+                # receive their root Element rather than a DocumentFragment.
                 "const html=function(strings,...values){const t=document.createElement('template');",
-                "t.innerHTML=String.raw({raw:strings},...values);",
-                "return t.content.childNodes.length===1?t.content.firstChild:t.content;};",
+                "const slots=[];let out='';",
+                "for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];",
+                "if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot=\"'+k+'\"></span>';}",
+                "else if(v!=null){out+=String(v);}}}",
+                "t.innerHTML=out;",
+                "for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot=\"'+slots[i][0]+'\"]');if(ph)ph.replaceWith(slots[i][1]);}",
+                "const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});",
+                "return nodes.length===1?nodes[0]:t.content;};",
                 # PlutoUI.combine/confirm use Observable's Generators.input helper.
                 # Supply the small input-iterator contract they need in a static page.
                 "const Generators=window.Generators||(window.Generators={input:function(el){",
@@ -769,29 +791,120 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
                 # frontend would have mounted the script result.
                 "const __run=async function(){\n", inner, "\n};",
                 "const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};",
-                "const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};",
+                "const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};",
                 "document.readyState===\"loading\"?document.addEventListener(\"DOMContentLoaded\",__go):__go();",
                 "})();</script>")
         end)
-        # PlutoUI.TableOfContents needs Pluto's own DOM — skip its captured widget
-        # output and render a lean aside ToC in the shell instead. Detect the
-        # semantic output element, never a source-code substring: comments,
-        # strings, aliases, and helper functions may legitimately mention
-        # `TableOfContents` without being the widget.
-        is_toc_output = mime == "text/html" &&
-            occursin(r"""<(?:nav|div)\b[^>]*\bclass\s*=\s*["'][^"']*\bplutoui-toc\b""", bodystr)
+    end
+
+    # Render Pluto's `application/vnd.pluto.reactdomelement+object` (used by
+    # PlutoTeachingTools.TwoColumn, PlutoUI.WideCell, PlutoUI.Sidebar, etc.)
+    # into real HTML instead of falling through to `string(Dict{Symbol,Any}(...))`.
+    function _react_dom_html(node, wrap_scripts, depth::Int=0)
+        depth > 64 && return ""
+        if node isa AbstractString
+            return _esc(node)
+        elseif !(node isa AbstractDict)
+            return _tree_html(node)
+        end
+        getk(d, k, default=nothing) = haskey(d, k) ? d[k] : haskey(d, string(k)) ? d[string(k)] : default
+        tag_raw = getk(node, :tag, nothing)
+        tag_raw === nothing && return _tree_html(node)
+        tag = string(tag_raw)
+        occursin(r"^[A-Za-z][A-Za-z0-9-]*$", tag) || return _esc(string(node))
+        attrs = getk(node, :attributes, nothing)
+        children = getk(node, :children, nothing)
+        io_r = IOBuffer()
+        print(io_r, "<", tag)
+        if attrs isa AbstractDict
+            for (ak, av) in attrs
+                av === nothing && continue
+                av === false && continue
+                aname = string(ak)
+                aname == "className" && (aname = "class")
+                occursin(r"^[A-Za-z_:][A-Za-z0-9_.:-]*$", aname) || continue
+                if av === true
+                    print(io_r, " ", aname)
+                elseif av isa AbstractDict && aname == "style"
+                    st = join((string(sk, ":", sv) for (sk, sv) in av if sv !== nothing), ";")
+                    print(io_r, " style=\"", _esc_attr(st), "\"")
+                else
+                    print(io_r, " ", aname, "=\"", _esc_attr(string(av)), "\"")
+                end
+            end
+        end
+        print(io_r, ">")
+        if children isa AbstractVector
+            for ch in children
+                if ch isa Tuple && length(ch) >= 2
+                    cb, cm = ch[1], string(ch[2])
+                    if cm == "text/html"
+                        print(io_r, wrap_scripts(string(cb)))
+                    elseif cm == "application/vnd.pluto.reactdomelement+object"
+                        print(io_r, _react_dom_html(cb, wrap_scripts, depth + 1))
+                    elseif cm == "application/vnd.pluto.tree+object"
+                        print(io_r, _tree_html(cb))
+                    elseif cm == "application/vnd.pluto.stacktrace+object"
+                        print(io_r, _error_html(cb))
+                    elseif cm == "text/plain"
+                        print(io_r, "<pre class=\"pl-plain\">", _esc(string(cb)), "</pre>")
+                    elseif cm == "image/svg+xml"
+                        print(io_r, cb isa AbstractVector{UInt8} ? String(copy(cb)) : string(cb))
+                    elseif startswith(cm, "image/") && cb isa AbstractVector{UInt8}
+                        print(io_r, "<img src=\"data:", _esc_attr(cm), ";base64,", base64encode(cb), "\" alt=\"\">")
+                    else
+                        print(io_r, _esc(string(cb)))
+                    end
+                elseif ch isa AbstractDict
+                    print(io_r, _react_dom_html(ch, wrap_scripts, depth + 1))
+                else
+                    print(io_r, _esc(string(ch)))
+                end
+            end
+        end
+        if !(lowercase(tag) in ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"))
+            print(io_r, "</", tag, ">")
+        end
+        return String(take!(io_r))
+    end
+
+    has_toc = false
+    cells_io = IOBuffer()
+    for id in notebook.cell_order
+        cell = get(notebook.cells_dict, id, nothing)
+        cell === nothing && continue
+        cid = string(id)
+        code = cell.code
+        folded = cell.code_folded
+        body = cell.output.body
+        mime = string(cell.output.mime)
+        pub_js = _published_objects_js(cell)
+        # PlutoUI.TableOfContents needs Pluto's own DOM — detect on raw `body`
+        # BEFORE `_wrap_cell_scripts`, skip its captured widget output (and raw
+        # inline <style>), and render our scoped embedded ToC in the shell instead.
+        # Detect the semantic output element, never a source-code substring:
+        # comments, strings, aliases, and helper functions may legitimately
+        # mention `TableOfContents` without being the widget.
+        is_toc_output = mime == "text/html" && body isa AbstractString &&
+            occursin(r"""<(?:nav|div)\b[^>]*\bclass\s*=\s*["'][^"']*\bplutoui-toc\b""", body)
         if is_toc_output
             has_toc = true
             continue
         end
+        bodystr = body isa AbstractString ? _wrap_cell_scripts(body, pub_js) : ""
         is_island = cid in island_cell_ids
         show_code = !folded && !_is_md(code) && !isempty(strip(code))
-        # Pluto's captured output, baked 1-1 at BASE level: a string body as-is; a
+        # Pluto's captured output, baked 1-1 at BASE level: a string body as-is;
+        # reactdomelement+object (TwoColumn, WideCell, Sidebar) → real HTML;
         # tree+object body (Vector/Tuple/struct) → Pluto's own <pluto-tree> DOM. An
         # island REPLACES this on a successful wasm render; if that render throws, the
         # shim drops a loud !!! warning here — the captured value is ALWAYS shown, never
         # a blank. Empty body = Pluto suppressed it (trailing `;`) → no output div.
-        baked = mime == "application/vnd.pluto.stacktrace+object" ? _error_html(body) :
+        baked = (mime == "application/vnd.pluto.stacktrace+object" || mime == "application/vnd.pluto.parseerror+object") ? _error_html(body) :
+                mime == "application/vnd.pluto.reactdomelement+object" ? _react_dom_html(body, s -> _wrap_cell_scripts(s, pub_js)) :
+                mime == "image/svg+xml" && body isa AbstractVector{UInt8} ? String(copy(body)) :
+                startswith(mime, "image/") && body isa AbstractVector{UInt8} ?
+                    string("<img src=\"data:", _esc_attr(mime), ";base64,", base64encode(body), "\" alt=\"\" style=\"max-width:100%;height:auto;\">") :
                 body isa AbstractString ? bodystr : _tree_html(body)
         # an island RE-RENDERS its output, so baking a LARGE captured body (a big
         # array tree, a base64 image) would only bloat the page as a redundant
@@ -834,12 +947,12 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
     # delayed rebuilds repopulate the rows once cell output mounts).
     toc_html = has_toc ? (embedded -> string(
         "<nav class=\"plutoui-toc aside indent",
-        embedded ? " toc-embedded\" data-embedded=\"1\">" : "\">",
+        embedded ? " toc-embedded\" data-embedded=\"1\" aria-label=\"Notebook table of contents\">" : "\" aria-label=\"Table of contents\">",
         raw"""
   <header>
-    <span class="toc-toggle open-toc"></span>
-    <span class="toc-toggle closed-toc"></span>
-    <span>Table of Contents</span>
+    <span class="toc-toggle open-toc" role="button" tabindex="0" aria-label="Collapse notebook contents"></span>
+    <span class="toc-toggle closed-toc" role="button" tabindex="0" aria-label="Expand notebook contents"></span>
+    <span class="toc-title">Table of Contents</span>
   </header>
   <section></section>
 </nav>
@@ -855,6 +968,7 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
       var lifecycle = new AbortController();
       var mutationObserver = null;
       var timers = [];
+      var rafId = null;
       function later(fn, ms) {
         var id = setTimeout(function () {
           timers = timers.filter(function (x) { return x !== id; });
@@ -863,10 +977,24 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
         timers.push(id); return id;
       }
       // the notebook root this ToC belongs to (its nearest .snap-notebook, else <main>,
-      // else the document) — keeps the heading scan scoped in BOTH contexts.
+      // else the document) — keeps the heading scan & scroll-spy strictly scoped.
       var root = (nav.closest && nav.closest(".snap-notebook")) || document.querySelector("main") || document;
       var DEPTH = 3; // PlutoUI default
       var headById = {};
+      var currentHeads = [];
+      var headToRow = new Map();
+      var activeRow = null;
+      var clickLockHead = null;
+      var clickIdleTimer = null;
+      var clickMaxTimer = null;
+
+      function notebookScopeIndex() {
+        if (!embedded || root === document) return 0;
+        var all = document.querySelectorAll(".snap-notebook");
+        if (all.length <= 1) return 0;
+        var idx = Array.prototype.indexOf.call(all, root);
+        return idx >= 0 ? idx + 1 : 0;
+      }
 
       function headerSelector() {
         var sel = [];
@@ -878,14 +1006,19 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
           function (el) { return !el.classList.contains("no-toc"); });
       }
 
-      // ── scroll-spy: PlutoUI's two-observer "topmost header in upper half" rule ──
-      var highlighted = new Set();
-      var lastClickTime = { current: 0 };
       var pendingHash = location.hash ? location.hash.slice(1) : "";
       var hashRestoreToken = 0;
       var hashRestoreCancelled = false;
       function decodedHash(raw) {
         try { return decodeURIComponent(raw); } catch (_) { return raw; }
+      }
+      function stickyOffset() {
+        var hdr = document.querySelector(".sn-topbar, header[class*='sticky']");
+        if (hdr) {
+          var rect = hdr.getBoundingClientRect();
+          if (rect.height > 0 && rect.height < 160) return rect.height + 24;
+        }
+        return 88;
       }
       function scrollHeading(h, behavior) {
         // Collections put the notebook inside `.sn-main`, its own scroll pane.
@@ -902,7 +1035,9 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
           var top = scroller.scrollTop + hr.top - sr.top - inset;
           scroller.scrollTo({ top: Math.max(0, top), behavior: behavior });
         } else {
-          h.scrollIntoView({ behavior: behavior, block: "start" });
+          var offset = stickyOffset();
+          var targetTop = window.scrollY + h.getBoundingClientRect().top - offset;
+          window.scrollTo({ top: Math.max(0, targetTop), behavior: behavior });
         }
       }
       function restoreCollectionHash(heads) {
@@ -917,9 +1052,6 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
           scrollHeading(target, "auto");
         };
         var afterLoad = function () {
-          // The first pass repairs the browser's deferred native hash scroll.
-          // Two bounded rechecks absorb late font/island layout without
-          // continuing to fight a visitor who starts scrolling.
           [0, 150, 900].forEach(function (ms) {
             later(function () { requestAnimationFrame(apply); }, ms);
           });
@@ -927,55 +1059,118 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
         if (document.readyState === "complete") afterLoad();
         else window.addEventListener("load", afterLoad, { once: true, signal: lifecycle.signal });
       }
-      function intersectionCallback(ixs) {
-        var onTop = ixs.filter(function (ix) {
-          return ix.intersectionRatio > 0 && ix.intersectionRect.y < ix.rootBounds.height / 2;
-        });
-        if (onTop.length > 0) {
-          highlighted.forEach(function (a) { a.classList.remove("in-view"); });
-          highlighted.clear();
-          onTop.slice(0, 1).forEach(function (i) {
-            var div = headById[i.target.id]; if (!div) return;
-            div.classList.add("in-view"); highlighted.add(div);
-          });
+
+      function setActiveRow(row) {
+        if (row === activeRow) return;
+        if (activeRow) activeRow.classList.remove("in-view");
+        activeRow = row;
+        if (activeRow) {
+          activeRow.classList.add("in-view");
+          // Gently keep the active ToC row visible inside a scrollable ToC nav
+          if (!nav.classList.contains("hide") && nav.scrollHeight > nav.clientHeight + 4) {
+            var nr = nav.getBoundingClientRect();
+            var rr = activeRow.getBoundingClientRect();
+            if (rr.top < nr.top + 36 || rr.bottom > nr.bottom - 16) {
+              var nextTop = nav.scrollTop + (rr.top - nr.top) - (nav.clientHeight * 0.35);
+              nav.scrollTo({ top: Math.max(0, nextTop), behavior: "auto" });
+            }
+          }
         }
       }
-      var io1 = "IntersectionObserver" in window
-        ? new IntersectionObserver(intersectionCallback, { root: null, threshold: 1, rootMargin: "-15px" }) : null;
-      var io2 = "IntersectionObserver" in window
-        ? new IntersectionObserver(intersectionCallback, { root: null, threshold: 1, rootMargin: "15px" }) : null;
+
+      function releaseClickLock() {
+        clickLockHead = null;
+        if (clickIdleTimer !== null) { clearTimeout(clickIdleTimer); clickIdleTimer = null; }
+        if (clickMaxTimer !== null) { clearTimeout(clickMaxTimer); clickMaxTimer = null; }
+      }
+      function armIdleRelease() {
+        if (clickIdleTimer !== null) clearTimeout(clickIdleTimer);
+        clickIdleTimer = later(function () { releaseClickLock(); scheduleSpy(); }, 220);
+      }
+
+      function updateActive() {
+        rafId = null;
+        if (!currentHeads.length) { setActiveRow(null); return; }
+        if (clickLockHead && headToRow.has(clickLockHead)) {
+          setActiveRow(headToRow.get(clickLockHead));
+          return;
+        }
+        var scroller = root.closest && root.closest(".sn-main");
+        var offset = scroller ? scroller.getBoundingClientRect().top + 48 : stickyOffset() + 16;
+        // When multiple notebooks live on one page, only highlight headings while
+        // THIS notebook intersects the active reading band.
+        if (embedded && root !== document && root.getBoundingClientRect) {
+          var rr = root.getBoundingClientRect();
+          if (rr.bottom < offset - 20 || rr.top > window.innerHeight * 0.85) {
+            setActiveRow(null);
+            return;
+          }
+        }
+        var chosen = null;
+        for (var i = 0; i < currentHeads.length; i++) {
+          var h = currentHeads[i];
+          if (!h.isConnected) continue;
+          var top = h.getBoundingClientRect().top;
+          if (top <= offset) chosen = h;
+          else break;
+        }
+        if (!chosen) chosen = currentHeads[0];
+        setActiveRow(headToRow.get(chosen) || null);
+      }
+
+      function scheduleSpy() {
+        if (lifecycle.signal.aborted) return;
+        if (clickLockHead) { armIdleRelease(); return; }
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(updateActive);
+      }
+
       function cleanup() {
         lifecycle.abort();
         timers.forEach(clearTimeout); timers = [];
-        io1 && io1.disconnect(); io2 && io2.disconnect();
+        if (rafId !== null) { window.cancelAnimationFrame(rafId); rafId = null; }
         mutationObserver && mutationObserver.disconnect();
       }
       window.addEventListener("therapy:router:before-swap", cleanup,
         { once: true, signal: lifecycle.signal });
 
-      // skip rebuilds when the heading set hasn't changed (the heading texts as a
-      // fingerprint) — without this the MutationObserver + island re-renders would
-      // thrash `render()` in a loop (replaceChildren mutates the DOM → observer → …).
       var lastSig = null;
       function render() {
         var heads = getHeaders();
         var sig = heads.map(function (h) { return h.tagName + ":" + h.innerText; }).join("|");
-        if (sig === lastSig) return; // nothing changed → don't touch the DOM
+        if (sig === lastSig) return;
         lastSig = sig;
-        headById = {}; highlighted.clear();
-        io1 && io1.disconnect(); io2 && io2.disconnect();
+        currentHeads = heads;
+        headById = {};
+        headToRow.clear();
+        activeRow = null;
+        var scopeIdx = notebookScopeIndex();
+        var prefix = scopeIdx > 0 ? ("nb" + scopeIdx + "-") : "";
         var frag = document.createDocumentFragment();
         var last = "H1";
         heads.forEach(function (h, i) {
-          if (!h.id) h.id = "toc-h-" + i;
+          var rawId = h.id || ("toc-h-" + i);
+          if (prefix && rawId.indexOf(prefix) !== 0) {
+            var existing = document.getElementById(rawId);
+            if (existing && existing !== h && !root.contains(existing)) {
+              rawId = prefix + rawId;
+            } else if (!h.id) {
+              rawId = prefix + rawId;
+            }
+          }
+          if (!h.id || h.id !== rawId) h.id = rawId;
           var lvl = h.tagName; // H1..H6
           var a = document.createElement("a");
-          a.className = lvl; a.href = "#" + h.id; a.title = h.innerText;
+          a.className = lvl; a.href = "#" + h.id;
           a.textContent = h.innerText;
           a.addEventListener("click", function (e) {
             e.preventDefault();
             try { history.replaceState(null, "", a.getAttribute("href")); } catch (_) {}
-            lastClickTime.current = Date.now();
+            releaseClickLock();
+            clickLockHead = h;
+            setActiveRow(headToRow.get(h) || null);
+            armIdleRelease();
+            clickMaxTimer = later(function () { releaseClickLock(); scheduleSpy(); }, 1800);
             var reduced = window.matchMedia &&
               window.matchMedia("(prefers-reduced-motion: reduce)").matches;
             scrollHeading(h, reduced ? "auto" : "smooth");
@@ -985,63 +1180,68 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
           row.appendChild(a);
           frag.appendChild(row);
           headById[h.id] = row;
-          io1 && io1.observe(h); io2 && io2.observe(h);
+          headToRow.set(h, row);
           last = lvl;
         });
         section.replaceChildren(frag);
-        // A direct `.../#heading` load is handled natively before this script.
-        // In collections that can scroll `.sn-body`; route it back through the
-        // safe pane-only path. If an island creates the heading later,
-        // `pendingHash` deliberately survives until a later render finds it.
         restoreCollectionHash(heads);
+        scheduleSpy();
       }
 
-      // toggle collapse on the header icons (PlutoUI: any click within a .toc-toggle)
+      function toggleNav(e) {
+        e.stopImmediatePropagation();
+        nav.__pl_user_toggled = true;
+        nav.classList.toggle("hide");
+      }
       nav.addEventListener("click", function (e) {
         var t = e.target.closest && e.target.closest(".toc-toggle");
-        if (t) { e.stopImmediatePropagation(); nav.classList.toggle("hide"); }
+        if (t) toggleNav(e);
+      }, { signal: lifecycle.signal });
+      nav.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        var t = e.target.closest && e.target.closest(".toc-toggle");
+        if (t) { e.preventDefault(); toggleNav(e); }
       }, { signal: lifecycle.signal });
 
-      // small-screen auto-hide (PlutoUI thresholds). Embedded ToCs ALSO start hidden
-      // so they never float over docs content at rest — hover/click the edge strip.
+      // Responsive layout: when embedded in a wide container (>= 800px / 50rem),
+      // the ToC lives in its own scoped sticky right column and starts EXPANDED.
+      // On narrow containers (< 800px), it flows as a tidy collapsible top bar
+      // and starts collapsed so it never crowds small screens.
       function matchListener() {
         var w = (embedded && root.getBoundingClientRect ? root.getBoundingClientRect().width
                  : (document.documentElement.scrollWidth || window.innerWidth));
-        var small = w < 1000;
+        var threshold = embedded ? 736 : 1000;
+        var small = w < threshold;
         nav.classList.toggle("smallscreen", small);
-        if (!nav.__pl_user_toggled) nav.classList.toggle("hide", small || embedded);
+        if (!nav.__pl_user_toggled) nav.classList.toggle("hide", small);
       }
-      nav.querySelectorAll(".toc-toggle").forEach(function (t) {
-        t.addEventListener("click", function () { nav.__pl_user_toggled = true; },
-          { signal: lifecycle.signal });
-      });
-      ["resize"].forEach(function (ev) {
-        window.addEventListener(ev, matchListener, { signal: lifecycle.signal });
-      });
+      window.addEventListener("resize", function () { matchListener(); scheduleSpy(); }, { passive: true, signal: lifecycle.signal });
+      var scrollTarget = (root.closest && root.closest(".sn-main")) || window;
+      scrollTarget.addEventListener("scroll", scheduleSpy, { passive: true, signal: lifecycle.signal });
+      window.addEventListener("scrollend", function () {
+        if (clickLockHead) { releaseClickLock(); scheduleSpy(); }
+      }, { passive: true, signal: lifecycle.signal });
       ["wheel", "touchstart"].forEach(function (ev) {
         window.addEventListener(ev, function () {
           hashRestoreCancelled = true; ++hashRestoreToken;
+          if (clickLockHead) { releaseClickLock(); scheduleSpy(); }
         }, { passive: true, signal: lifecycle.signal });
       });
       window.addEventListener("keydown", function (e) {
         if (["ArrowDown","ArrowUp","PageDown","PageUp","Home","End"," "].indexOf(e.key) >= 0) {
           hashRestoreCancelled = true; ++hashRestoreToken;
+          if (clickLockHead) { releaseClickLock(); scheduleSpy(); }
         }
       }, { signal: lifecycle.signal });
       window.addEventListener("hashchange", function () {
         pendingHash = location.hash ? location.hash.slice(1) : "";
         hashRestoreCancelled = false;
         restoreCollectionHash(getHeaders());
+        scheduleSpy();
       }, { signal: lifecycle.signal });
 
       render();
-      // reactive islands mount their output after first paint — rebuild a few times
       [100, 1000, 3000].forEach(function (ms) { later(render, ms); });
-      // and watch the CELLS container for structural changes (island re-renders add
-      // output). We observe the cells area, NOT the nav — observing the whole `root`
-      // (which CONTAINS this nav) would let our own section.replaceChildren() retrigger
-      // the observer in a tight loop. A debounce + the heading fingerprint above are a
-      // second safety net. The IntersectionObserver-only scroll-spy doesn't need this.
       var cellsArea = (root.querySelector && root.querySelector(".snap-cells")) ||
                       (root.querySelector && root.querySelector("main")) ||
                       (root === document ? null : root);
@@ -1083,7 +1283,7 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
       });
       const holder = b.firstElementChild;
       if (!inputs.length) {
-        if (holder && holder.value !== undefined) vals[b.getAttribute("def")] = holder.value;
+        if (holder && holder.value !== undefined) vals[b.getAttribute("def")] = ArrayBuffer.isView(holder.value) ? Array.from(holder.value) : holder.value;
         return;
       }
       function inputValue(inp) {
@@ -1120,9 +1320,13 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
     });
     return vals;
   }
+  function activeRenderAll() {
+    return (root !== document && root.__pi_renderAll) || window.__pi_renderAll;
+  }
   async function rerender() {
     if (lifecycle.signal.aborted || !root.isConnected) return;
-    if (window.__pi_renderAll) { try { await window.__pi_renderAll(collectBonds()); } catch (e) { console.warn(e); } }
+    var fn = activeRenderAll();
+    if (fn) { try { await fn(collectBonds()); } catch (e) { console.warn(e); } }
   }
   document.addEventListener("input", function (e) {
     var bond = e.target.closest && e.target.closest("bond[def]");
@@ -1138,7 +1342,7 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
   }, { capture: true, signal: lifecycle.signal });
   (function wait() {
     if (lifecycle.signal.aborted || !root.isConnected) return;
-    window.__pi_renderAll ? rerender() : (waitTimer = setTimeout(wait, 50));
+    activeRenderAll() ? rerender() : (waitTimer = setTimeout(wait, 50));
   })();
 })();
 </script>
@@ -1160,7 +1364,7 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
     if (observer) observer.disconnect();
   }, { once: true, signal: lifecycle.signal });
   function render() { root.querySelectorAll(".tex").forEach(function (s) {
-    if (s.dataset.r) return;
+    if (s.dataset.r || s.querySelector('.katex')) { s.dataset.r = '1'; return; }
     var t = s.textContent.trim();
     var disp = t.indexOf("$$") === 0;
     t = t.replace(/^\$\$?/, "").replace(/\$\$?$/, "");
@@ -1337,7 +1541,7 @@ pre,table,bond,.markdown,img{max-width:100%}
    272px page overflow + sliders in the gutter). Flow them inline instead — `position:
    static` also neutralises the left/right/top:100% offsets (they only apply to
    positioned boxes). `.aside` is PlutoUI.combine's own margin-aside variant. */
-.sidebar-left,.sidebar-right,.sidebar-bottom,.slider_group.aside{position:static !important;left:auto !important;right:auto !important;top:auto !important;width:auto !important}
+.sidebar-left,.sidebar-right,.sidebar-bottom,.slider_group.aside,.plutoui-sidebar,.plutoui-sidebar.aside{position:static !important;left:auto !important;right:auto !important;top:auto !important;width:auto !important;max-width:100% !important;transform:none !important;box-shadow:none !important}
 /* PlutoUI.aside() (margin notes / admonitions in the gutter) does the SAME trick via
    an inline cell <style>: `aside.plutoui-aside-wrapper{position:absolute;right:-11px;
    width:0}` + `> div{width:300px}` — a zero-width anchor whose 300px child spills past
@@ -1358,21 +1562,147 @@ pre,table,bond,.markdown,img{max-width:100%}
 .tok-macroName{color:var(--snapshot-syntax-macro)}
 .tok-function,.tok-definition{color:var(--snapshot-syntax-function)}
 .tok-operator,.tok-arithmeticOperator,.tok-compareOperator,.tok-logicOperator,.tok-derefOperator,.tok-typeOperator{color:var(--color-base-content);opacity:.8}
-/* ── EMBEDDED ToC (docs): keep Pluto's floating aside, but make it respect the docs
-   chrome. It stays a fixed top-right panel (like Pluto) so it never disturbs the
-   notebook column's flow — but sits BELOW the docs sticky header (lower z-index +
-   a little lower) and, crucially, the collapsed `.hide` state slides flush to the
-   right viewport edge (translateX to right:0) instead of PAST it, so it can never
-   add a horizontal scrollbar. It starts collapsed (the JS adds .hide) so it reads
-   as a tidy tab the reader opens, never floating over docs text at rest. */
+/* ── SCOPED EMBEDDED ToC: strictly contained inside its own `.snap-notebook`
+   container — NEVER `position: fixed` escaping to the viewport edge. That lets
+   multiple notebooks on one page each carry their own sticky PlutoUI ToC alongside
+   a page-level host ToC with zero collision and zero overlap. */
+:scope[data-has-toc="1"]{container-type:inline-size;container-name:snap-notebook}
+.snap-toc-layout{display:flex;flex-direction:column;gap:1.25rem;min-width:0}
+.snap-toc-layout>.snap-cells{min-width:0}
 .plutoui-toc.toc-embedded.aside{
-  z-index:var(--snapshot-toc-z,30);
-  top:var(--snapshot-toc-top,4.5rem);
-  right:var(--snapshot-toc-right,0);
-  max-height:var(--snapshot-toc-max-height,calc(100vh - 6rem));
-  box-shadow:0 2px 14px color-mix(in oklab,var(--color-base-content) 10%,transparent)
+  position:static !important;
+  top:auto !important;
+  right:auto !important;
+  left:auto !important;
+  width:100% !important;
+  max-height:none;
+  z-index:1;
+  transform:none !important;
+  transition:none !important;
+  box-shadow:none !important;
+  background:color-mix(in oklab,var(--color-base-200) 65%,transparent);
+  border:1px solid var(--color-base-300);
+  border-radius:.75rem;
+  padding:.65rem .85rem;
+  overflow:visible
 }
-.plutoui-toc.toc-embedded.aside.hide{transform:translateX(calc(100% - 28px))}
+.plutoui-toc.toc-embedded.aside.smallscreen:not(.hide){box-shadow:none !important}
+.plutoui-toc.toc-embedded.aside.hide{
+  transform:none !important;
+  color:var(--pluto-output-color) !important;
+  padding:.5rem .85rem
+}
+.plutoui-toc.toc-embedded.aside header{
+  position:static;
+  background:transparent;
+  font-size:.75rem;
+  font-weight:600;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  color:color-mix(in oklab,var(--color-base-content) 60%,transparent);
+  padding:0;
+  margin:0 0 .5rem 0;
+  gap:.45rem
+}
+.plutoui-toc.toc-embedded.aside.hide header{margin:0}
+.plutoui-toc.toc-embedded.aside .toc-toggle{
+  padding:.25rem;
+  margin:0;
+  border-radius:.35rem;
+  color:inherit;
+  opacity:.72
+}
+.plutoui-toc.toc-embedded.aside .toc-toggle:hover{
+  opacity:1;
+  background:color-mix(in oklab,var(--color-base-content) 8%,transparent)
+}
+.plutoui-toc.toc-embedded.aside section{
+  display:flex;
+  flex-direction:column;
+  gap:.125rem;
+  border-left:1px solid var(--color-base-300);
+  padding:0;
+  margin:0
+}
+.plutoui-toc.toc-embedded.aside section .toc-row{
+  white-space:normal !important;
+  overflow:visible !important;
+  text-overflow:clip !important;
+  padding:0 !important;
+  margin:0 0 0 -1px !important;
+  border-radius:0 !important;
+  border-left:2px solid transparent !important;
+  background:transparent !important;
+  transition:color .14s ease,border-color .14s ease
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.H1{margin-top:.3rem !important}
+.plutoui-toc.toc-embedded.aside section .toc-row.H1:first-child{margin-top:0 !important}
+.plutoui-toc.toc-embedded.aside section a{
+  display:block;
+  padding:.26rem 0 .26rem .85rem !important;
+  font-size:.8125rem;
+  font-weight:500 !important;
+  line-height:1.4;
+  color:color-mix(in oklab,var(--color-base-content) 56%,transparent);
+  overflow-wrap:break-word;
+  text-decoration:none;
+  background:transparent !important
+}
+.plutoui-toc.toc-embedded.aside section a:hover{
+  color:var(--color-base-content) !important;
+  font-weight:500 !important;
+  background:transparent !important
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.in-view{
+  background:transparent !important;
+  border-left-color:var(--color-primary) !important
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.in-view a{
+  color:var(--color-primary) !important;
+  font-weight:500 !important
+}
+.plutoui-toc.toc-embedded.indent section .after-H2 a,
+.plutoui-toc.toc-embedded.indent section .after-H3 a{padding-left:.85rem !important}
+.plutoui-toc.toc-embedded.indent section a.H1{padding-left:.85rem !important;line-height:1.4}
+.plutoui-toc.toc-embedded.indent section a.H2{padding-left:1.3rem !important}
+.plutoui-toc.toc-embedded.indent section a.H3{padding-left:1.75rem !important}
+@container snap-notebook (min-width: 46rem){
+  .snap-toc-layout{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 12.75rem;
+    gap:1.5rem;
+    align-items:start
+  }
+  .snap-toc-layout>.snap-cells{grid-column:1;grid-row:1}
+  .snap-toc-layout>.plutoui-toc.toc-embedded.aside{
+    grid-column:2;
+    grid-row:1;
+    position:sticky !important;
+    top:var(--snapshot-toc-top,5.25rem) !important;
+    max-height:var(--snapshot-toc-max-height,calc(100vh - 6.75rem));
+    overflow-y:auto;
+    background:transparent;
+    border:none;
+    border-radius:0;
+    padding:.1rem 0 .5rem 0
+  }
+  .snap-toc-layout>.plutoui-toc.toc-embedded.aside.hide{
+    padding:.1rem 0 .25rem 0
+  }
+}
+/* Dark-mode filter for PlutoUI's black SVG toggle icon */
+:scope[data-theme="fun-dark"] .plutoui-toc .toc-toggle::before,
+:scope[data-theme="classic-dark"] .plutoui-toc .toc-toggle::before{filter:invert(1) opacity(.78)}
+.pl-plain{
+  font-family:var(--pl-mono);
+  font-size:.82rem;
+  line-height:1.45;
+  overflow-x:auto;
+  margin:0;
+  padding:.5rem .75rem;
+  border-radius:.4rem;
+  background:color-mix(in oklab,var(--color-base-200) 75%,transparent)
+}
 """
     # Pluto's OWN output CSS (editor.css pluto-output rules + treeview.css) and
     # PlutoUI's TableOfContents CSS, copied VERBATIM and re-themed only by the
@@ -1506,12 +1836,21 @@ function __piSetTheme(t){document.documentElement.setAttribute('data-theme',t);t
         # this nearer scope would override a Therapy/Astro/etc. host theme.
         # the EMBEDDED ToC lives INSIDE .snap-notebook so the @scope'd Pluto ToC CSS
         # styles it; data-embedded makes it position sensibly + start collapsed.
-        return string(
-            "<div class=\"snap-notebook\" data-snapshot-requires=\"daisyui-themes@5.6.2 katex@0.11.1\">\n",
-            fragment_resources,
-            "<style>\n", frag_theme_css, "\n", frag_css, "\n</style>\n",
+        body_markup = has_toc ? string(
+            "<div class=\"snap-toc-layout\">\n",
             toc_html(true), "\n",
             "<div class=\"snap-cells\">\n", cells_html, "</div>\n",
+            "</div>\n",
+        ) : string(
+            "<div class=\"snap-cells\">\n", cells_html, "</div>\n",
+        )
+        return string(
+            "<div class=\"snap-notebook\"",
+            has_toc ? " data-has-toc=\"1\"" : "",
+            " data-snapshot-requires=\"daisyui-themes@5.6.2 katex@0.11.1\">\n",
+            fragment_resources,
+            "<style>\n", frag_theme_css, "\n", frag_css, "\n</style>\n",
+            body_markup,
             frag_shim, "\n", wiring, "\n", katex_js, "\n", hl_js, "\n", tree_js, "\n",
             "</div>\n",
         )

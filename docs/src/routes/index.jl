@@ -15,11 +15,6 @@ portable = export_notebook("notebook.jl"; single_file = true)
 
 # Emit a native DOM fragment to drop straight into a Therapy.jl route.
 export_notebook("notebook.jl"; fragment = true, fragment_dependencies = :host)"""
-    quickstart_html = sprint(
-        show,
-        MIME("text/html"),
-        Main.JuliaSyntaxHighlighting.highlight(quickstart),
-    )
 
     feature(icon_svg, title, body) = Div(:class => "sn-card p-6 space-y-3",
         Div(:class => "w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center", RawHtml(icon_svg)),
@@ -55,8 +50,7 @@ export_notebook("notebook.jl"; fragment = true, fragment_dependencies = :host)""
             # Quickstart
             Div(:id => "quickstart", :class => "scroll-mt-24 space-y-4",
                 H2(:class => "sn-display text-2xl font-semibold text-base-content", "Quickstart"),
-                Pre(:class => "sn-code-block p-5 text-sm leading-relaxed",
-                    Code(RawHtml(quickstart_html))),
+                CodeBlock(quickstart),
                 P(:class => "text-sm text-base-content/65 leading-relaxed",
                     "Use the default directory layout for static hosting and browser module caching, or pass ",
                     Code(:class => "sn-mono text-primary", "single_file = true"),

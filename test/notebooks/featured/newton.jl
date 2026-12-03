@@ -55,6 +55,9 @@ Everything below the sliders runs **in your browser as WebAssembly** — no Juli
 server, no install.
 """
 
+# ╔═╡ c924878a-2b6e-55a3-8fa6-341fac30799c
+TableOfContents()
+
 # ╔═╡ e410c1d0-7ba1-11eb-394f-71dac89756b7
 md"""
 ## The idea
@@ -249,9 +252,8 @@ PLUTO_PROJECT_TOML_CONTENTS = """
 PlutoUI = "7f904dfe-b85e-4ff6-b463-dae2292396a8"
 WasmMakie = "782397d3-b2e0-4093-86f4-3070b4a5c6bd"
 
-
 [compat]
-PlutoUI = "~0.7.83"
+PlutoUI = "~0.7.84"
 WasmMakie = "0.2"
 """
 
@@ -261,7 +263,7 @@ PLUTO_MANIFEST_TOML_CONTENTS = """
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "dae1977a33fb7f6d7eaebd35a35d4839eb384b01"
+project_hash = "aac0d40fa64109c267bf5a0444dcfc57e4f1a061"
 
 [[deps.AbstractPlutoDingetjes]]
 git-tree-sha1 = "e71ee7b4aa06b045259a7d6101e1cb45ad140bce"
@@ -522,6 +524,7 @@ version = "1.64.0+1"
 
 # ╔═╡ Cell order:
 # ╟─d82f1eae-7b9c-11eb-24d8-e1dcb2eef71a
+# ╟─c924878a-2b6e-55a3-8fa6-341fac30799c
 # ╠═f4fda666-7b9c-11eb-0304-716c5e710462
 # ╟─e410c1d0-7ba1-11eb-394f-71dac89756b7
 # ╟─5ea7344c-7ba2-11eb-2cc5-0bbdca218c82

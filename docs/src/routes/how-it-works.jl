@@ -26,8 +26,7 @@
         Div(:class => "space-y-2",
             H3(:class => "sn-display font-semibold text-base-content", title),
             P(:class => "text-sm text-base-content/65 leading-relaxed", desc)),
-        Pre(:class => "sn-code-block px-3 py-2.5 text-[11px] leading-relaxed",
-            Code(codestr)))
+        CodeBlock(codestr; compact=true, copy=false))
 
     toc_sections = [
         ("the-problem", "The problem it solves"),
@@ -87,7 +86,7 @@
                     code("Base.@ccallable"), " entry points. As ",
                     A(:href => "https://github.com/GroupTherapyOrg/WasmTarget.jl", :target => "_blank", :rel => "noopener noreferrer", :class => "link link-primary", "WasmTarget.jl"),
                     " expands coverage across Julia's standard library and package ecosystem, notebooks automatically gain interactivity with no breaking changes to Snapshot's export format."),
-                para("Each export writes an ", code("islands.json"), " v2 manifest carrying a standard Julia ",
+                para("Each export writes an ", code("islands.json"), " manifest carrying a standard Julia ",
                     code("BinaryPlatforms"), " target triplet (such as ", code("wasm32-unknown-unknown-gc"),
                     ") and a ", code("linked_modules"), " slot ready for upcoming WebAssembly JLL sidecars as Julia's native ",
                     code("wasm32"), " platform support lands."),
@@ -122,8 +121,8 @@
                     "), mount it with ", code("staticfiles(app, \"notebooks-static\", \"notebooks-static\")"),
                     ", and inject the fragment inside any route component. Snapshot is only needed at build time; the deployed site runs with zero Julia server.")),
             section("browser-compatibility", "Browser compatibility",
-                para("Snapshot's WasmTarget output uses WasmGC and WebAssembly JavaScript string builtins. Use Chrome or Edge 130+, Firefox 134+, or another browser with equivalent support. Safari does not yet implement the required string builtins."),
-                para("Export verification uses the bundled Node 24 JLL rather than an ambient Node executable on PATH, so verification behaves consistently across macOS, Linux, and Windows."),
+                para("Snapshot's WasmTarget output uses WasmGC and WebAssembly JavaScript string builtins. Use a modern Chromium-based browser or Firefox with WasmGC and JS string builtins enabled. Safari does not yet implement the required string builtins."),
+                para("Export verification uses the bundled Node JLL rather than an ambient Node executable on PATH, so verification behaves consistently across macOS, Linux, and Windows."),
                 Div(:class => "sn-card p-4 text-sm text-base-content/70",
                     Strong("Older browsers: "),
                     "A plain HTML slider can still move even when the adjacent WebAssembly module cannot compile. Current exports detect missing WasmGC features on load and surface a clear browser-support banner directly inside the notebook.")),
@@ -133,8 +132,7 @@
             section("classic-export", "Classic full-Pluto export (legacy)",
                 para("Passing ", code("therapy = false"), " selects the ", Strong("classic full-Pluto export"),
                     ", which ships Pluto's full frontend and ~2.6 MB session state alongside Snapshot's island assets:"),
-                Pre(:class => "sn-code-block p-4 text-xs leading-relaxed",
-                    Code("export_notebook(\"notebook.jl\"; therapy = false)")),
+                CodeBlock("export_notebook(\"notebook.jl\"; therapy = false)"),
                 Div(:class => "sn-card p-4 text-sm text-base-content/70",
                     "Prefer the default Therapy export unless you specifically need the full Pluto frontend.")),
             Div(:class => "sn-card p-6 flex flex-col sm:flex-row items-center justify-between gap-4",

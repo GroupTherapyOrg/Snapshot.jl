@@ -20,12 +20,34 @@
 (() => {
     "use strict"
 
-    // A Therapy View-Transition can mount several notebook fragments during
-    // one document lifetime. Retire the previous notebook runtime before this
-    // one takes ownership of fetch/render globals.
-    window.__snapshotIslandRuntime?.dispose?.()
-    const runtime = { disposed: false, dispose: null }
+    // Scope this runtime to its enclosing `.snap-notebook` fragment when embedded
+    // (allowing multiple notebooks to run simultaneously on one Therapy page), or
+    // to `document` for standalone pages.
+    const root = (document.currentScript && document.currentScript.closest &&
+                  document.currentScript.closest(".snap-notebook")) || document
+    const runtimes = (window.__snapshotIslandRuntimes ||= new Map())
+    for (const [k, rt] of Array.from(runtimes.entries())) {
+        if (k !== document && !k.isConnected) {
+            rt?.dispose?.()
+            runtimes.delete(k)
+        }
+    }
+    if (root === document) {
+        // Standalone page: retire any previous document runtime before taking
+        // ownership of fetch/render globals.
+        window.__snapshotIslandRuntime?.dispose?.()
+    } else {
+        runtimes.get(root)?.dispose?.()
+    }
+    const runtime = { disposed: false, dispose: null, root }
+    runtimes.set(root, runtime)
     window.__snapshotIslandRuntime = runtime
+
+    const find_mount = (id) => root === document
+        ? document.getElementById("out-" + id)
+        : root.querySelector(`[id="out-${id}"]`)
+    const find_pluto_cell = (id) => root.querySelector(`pluto-cell[id="${id}"]`)
+    const find_pluto_cell_output = (id) => root.querySelector(`pluto-cell[id="${id}"] pluto-output > div`)
 
     // ─── minimal msgpack (subset: nil/bool/int/float/str/bin/array/map) ───
     const mp = {
@@ -523,7 +545,7 @@
     const show_runtime_failure = (group, e) => {
         console.warn("🏝️ island render failed:", e)
         for (const cell of group.cells ?? []) {
-            const mount = document.getElementById("out-" + cell.id)
+            const mount = find_mount(cell.id)
             if (mount && !mount.querySelector("." + WARN_CLASS))
                 mount.prepend(warning_node({
                     id: null,
@@ -562,7 +584,7 @@
             if (seq === lean_seq) {
                 await on_animation_frame(() => {
                     for (const c of rendered) {
-                        const mount = document.getElementById("out-" + c.id)
+                        const mount = find_mount(c.id)
                         if (!mount) continue
                         if (c.kind === "canvas") present_canvas(c, mount, seq)
                         else mount.innerHTML = c.html ?? c.body
@@ -598,6 +620,7 @@
         return promise
     }
 
+    if (root !== document) root.__pi_renderAll = render_all
     window.__pi_renderAll = render_all
 
     const fetch_wrapper = (resource, options) => {
@@ -684,8 +707,8 @@
 
     // scroll-to + flash the offending cell (lean export mount or classic Pluto DOM)
     const jump_to_cell = (id) => {
-        const el = document.getElementById("out-" + id)
-                || document.querySelector(`pluto-cell[id="${id}"]`)
+        const el = find_mount(id)
+                || find_pluto_cell(id)
         if (!el) return
         el.scrollIntoView({ behavior: "smooth", block: "center" })
         el.animate([{ outline: "3px solid var(--color-warning,#f59e0b)", outlineOffset: "4px" },
@@ -835,7 +858,7 @@
             if (group.judgement === "fallback") {
                 ensure_card_css()
                 for (const name of group.bonds ?? []) {
-                    for (const bond of document.querySelectorAll("bond[def]")) {
+                    for (const bond of root.querySelectorAll("bond[def]")) {
                         if (bond.getAttribute("def") !== name) continue
                         const statusId = `pss-fallback-bond-${group.id ?? "group"}-${name}`
                         bond.classList.add(DISABLED_BOND_CLASS)
@@ -847,7 +870,7 @@
                             control.setAttribute("aria-disabled", "true")
                             control.setAttribute("aria-describedby", statusId)
                         }
-                        if (!document.getElementById(statusId)) {
+                        if (!root.querySelector(`[id="${statusId}"]`)) {
                             const status = document.createElement("span")
                             status.id = statusId
                             status.className = "pss-island-fallback-bond-status"
@@ -872,8 +895,8 @@
                 // lean export mount (#out-<id>) first, classic Pluto DOM as fallback —
                 // without this the compile-time fallback warning never showed in the
                 // lean therapy export (the duo / combine()-widget cell looked plain).
-                const host = document.getElementById("out-" + cell.id)
-                          || document.querySelector(`pluto-cell[id="${cell.id}"] pluto-output > div`)
+                const host = find_mount(cell.id)
+                          || find_pluto_cell_output(cell.id)
                 if (!host || host.querySelector(`.${WARN_CLASS}`)) continue
                 host.prepend(warning_node(cell, group))
             }
@@ -899,7 +922,7 @@
         decorate_scheduled = setTimeout(() => decorate().catch(() => {}), 400)
     }
     const decorate_observer = new MutationObserver(schedule_decorate)
-    decorate_observer.observe(document.documentElement, { childList: true, subtree: true })
+    decorate_observer.observe(root === document ? document.documentElement : root, { childList: true, subtree: true })
     schedule_decorate()
 
     runtime.dispose = () => {
@@ -908,8 +931,10 @@
         decorate_observer.disconnect()
         clearTimeout(decorate_scheduled)
         if (window.fetch === fetch_wrapper) window.fetch = orig_fetch
+        if (root !== document && root.__pi_renderAll === render_all) delete root.__pi_renderAll
         if (window.__pi_renderAll === render_all) delete window.__pi_renderAll
         lean_waiters.splice(0).forEach((w) => w.resolve())
+        if (runtimes.get(root) === runtime) runtimes.delete(root)
         if (window.__snapshotIslandRuntime === runtime) delete window.__snapshotIslandRuntime
     }
     window.addEventListener("therapy:router:before-swap", runtime.dispose, { once: true })

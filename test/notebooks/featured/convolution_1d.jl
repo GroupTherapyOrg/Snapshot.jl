@@ -46,6 +46,9 @@ md"""## Convolutions *Explained*
 #### Introduction
 Hello there! If you ever came across convolutions in some certain science context, you know they can be VERY confusing. This notebook will help you get a better intuition for convolutions. Let's go!"""
 
+# ╔═╡ 1089cfd4-e502-5606-a76a-e5a555340272
+TableOfContents()
+
 # ╔═╡ f265f5b9-d5d0-45ce-a850-f4237218cf99
 md"""
 #### A new disease appears - oh no
@@ -425,12 +428,11 @@ HypertextLiteral = "ac1192a8-f4b3-4bfe-ba22-af5b92cd3ab2"
 PlutoUI = "7f904dfe-b85e-4ff6-b463-dae2292396a8"
 WasmMakie = "782397d3-b2e0-4093-86f4-3070b4a5c6bd"
 
-
 [compat]
 ColorSchemes = "~3.31.0"
-Colors = "~0.13.1"
+Colors = "~0.13.4"
 HypertextLiteral = "~1.0.0"
-PlutoUI = "~0.7.83"
+PlutoUI = "~0.7.84"
 WasmMakie = "0.2"
 """
 
@@ -440,7 +442,7 @@ PLUTO_MANIFEST_TOML_CONTENTS = """
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "e5e946fdd4d4b2691cab7f9024a8d861b26d2a5c"
+project_hash = "aaa88af039b46be79effe64ac5f5a669f7a16515"
 
 [[deps.AbstractPlutoDingetjes]]
 git-tree-sha1 = "e71ee7b4aa06b045259a7d6101e1cb45ad140bce"
@@ -743,6 +745,7 @@ version = "1.64.0+1"
 
 # ╔═╡ Cell order:
 # ╟─00358bc2-1e49-45a9-9b78-293aadd40976
+# ╟─1089cfd4-e502-5606-a76a-e5a555340272
 # ╟─f265f5b9-d5d0-45ce-a850-f4237218cf99
 # ╟─dbdbcbbe-57fd-497f-b5ba-83b61e87de0b
 # ╟─380ba7f0-76e6-47ec-98e2-e6c6a3b7f2d5

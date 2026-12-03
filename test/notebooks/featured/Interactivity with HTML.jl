@@ -391,6 +391,12 @@ This makes it super easy to create nice HTML/JS-based interaction elements - a p
 
 _If you want to learn more about using Javascript in Pluto, check out the [JavaScript sample notebook](https://featured.plutojl.org/web/javascript)!_"
 
+# ╔═╡ dfe44b54-5c4b-59bd-9e58-d68c0bb4af1c
+begin
+	import PlutoUI
+	PlutoUI.TableOfContents()
+end
+
 # ╔═╡ 00000000-0000-0000-0000-000000000001
 PLUTO_PROJECT_TOML_CONTENTS = """
 [deps]
@@ -409,6 +415,7 @@ project_hash = "71853c6197a6a7f222db0f1978c7cb232b87c5ee"
 
 # ╔═╡ Cell order:
 # ╟─73c8532e-09a6-429b-b8f6-530c00d92428
+# ╟─dfe44b54-5c4b-59bd-9e58-d68c0bb4af1c
 # ╟─db24490e-7eac-11ea-094e-9d3fc8f22784
 # ╠═bd24d02c-7eac-11ea-14ab-95021678e71e
 # ╟─cf72c8a2-7ead-11ea-32b7-d31d5b2dacc2

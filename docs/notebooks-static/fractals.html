@@ -65,7 +65,7 @@ pre,table,bond,.markdown,img{max-width:100%}
    272px page overflow + sliders in the gutter). Flow them inline instead — `position:
    static` also neutralises the left/right/top:100% offsets (they only apply to
    positioned boxes). `.aside` is PlutoUI.combine's own margin-aside variant. */
-.sidebar-left,.sidebar-right,.sidebar-bottom,.slider_group.aside{position:static !important;left:auto !important;right:auto !important;top:auto !important;width:auto !important}
+.sidebar-left,.sidebar-right,.sidebar-bottom,.slider_group.aside,.plutoui-sidebar,.plutoui-sidebar.aside{position:static !important;left:auto !important;right:auto !important;top:auto !important;width:auto !important;max-width:100% !important;transform:none !important;box-shadow:none !important}
 /* PlutoUI.aside() (margin notes / admonitions in the gutter) does the SAME trick via
    an inline cell <style>: `aside.plutoui-aside-wrapper{position:absolute;right:-11px;
    width:0}` + `> div{width:300px}` — a zero-width anchor whose 300px child spills past
@@ -86,21 +86,147 @@ pre,table,bond,.markdown,img{max-width:100%}
 .tok-macroName{color:var(--snapshot-syntax-macro)}
 .tok-function,.tok-definition{color:var(--snapshot-syntax-function)}
 .tok-operator,.tok-arithmeticOperator,.tok-compareOperator,.tok-logicOperator,.tok-derefOperator,.tok-typeOperator{color:var(--color-base-content);opacity:.8}
-/* ── EMBEDDED ToC (docs): keep Pluto's floating aside, but make it respect the docs
-   chrome. It stays a fixed top-right panel (like Pluto) so it never disturbs the
-   notebook column's flow — but sits BELOW the docs sticky header (lower z-index +
-   a little lower) and, crucially, the collapsed `.hide` state slides flush to the
-   right viewport edge (translateX to right:0) instead of PAST it, so it can never
-   add a horizontal scrollbar. It starts collapsed (the JS adds .hide) so it reads
-   as a tidy tab the reader opens, never floating over docs text at rest. */
+/* ── SCOPED EMBEDDED ToC: strictly contained inside its own `.snap-notebook`
+   container — NEVER `position: fixed` escaping to the viewport edge. That lets
+   multiple notebooks on one page each carry their own sticky PlutoUI ToC alongside
+   a page-level host ToC with zero collision and zero overlap. */
+:scope[data-has-toc="1"]{container-type:inline-size;container-name:snap-notebook}
+.snap-toc-layout{display:flex;flex-direction:column;gap:1.25rem;min-width:0}
+.snap-toc-layout>.snap-cells{min-width:0}
 .plutoui-toc.toc-embedded.aside{
-  z-index:var(--snapshot-toc-z,30);
-  top:var(--snapshot-toc-top,4.5rem);
-  right:var(--snapshot-toc-right,0);
-  max-height:var(--snapshot-toc-max-height,calc(100vh - 6rem));
-  box-shadow:0 2px 14px color-mix(in oklab,var(--color-base-content) 10%,transparent)
+  position:static !important;
+  top:auto !important;
+  right:auto !important;
+  left:auto !important;
+  width:100% !important;
+  max-height:none;
+  z-index:1;
+  transform:none !important;
+  transition:none !important;
+  box-shadow:none !important;
+  background:color-mix(in oklab,var(--color-base-200) 65%,transparent);
+  border:1px solid var(--color-base-300);
+  border-radius:.75rem;
+  padding:.65rem .85rem;
+  overflow:visible
 }
-.plutoui-toc.toc-embedded.aside.hide{transform:translateX(calc(100% - 28px))}
+.plutoui-toc.toc-embedded.aside.smallscreen:not(.hide){box-shadow:none !important}
+.plutoui-toc.toc-embedded.aside.hide{
+  transform:none !important;
+  color:var(--pluto-output-color) !important;
+  padding:.5rem .85rem
+}
+.plutoui-toc.toc-embedded.aside header{
+  position:static;
+  background:transparent;
+  font-size:.75rem;
+  font-weight:600;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  color:color-mix(in oklab,var(--color-base-content) 60%,transparent);
+  padding:0;
+  margin:0 0 .5rem 0;
+  gap:.45rem
+}
+.plutoui-toc.toc-embedded.aside.hide header{margin:0}
+.plutoui-toc.toc-embedded.aside .toc-toggle{
+  padding:.25rem;
+  margin:0;
+  border-radius:.35rem;
+  color:inherit;
+  opacity:.72
+}
+.plutoui-toc.toc-embedded.aside .toc-toggle:hover{
+  opacity:1;
+  background:color-mix(in oklab,var(--color-base-content) 8%,transparent)
+}
+.plutoui-toc.toc-embedded.aside section{
+  display:flex;
+  flex-direction:column;
+  gap:.125rem;
+  border-left:1px solid var(--color-base-300);
+  padding:0;
+  margin:0
+}
+.plutoui-toc.toc-embedded.aside section .toc-row{
+  white-space:normal !important;
+  overflow:visible !important;
+  text-overflow:clip !important;
+  padding:0 !important;
+  margin:0 0 0 -1px !important;
+  border-radius:0 !important;
+  border-left:2px solid transparent !important;
+  background:transparent !important;
+  transition:color .14s ease,border-color .14s ease
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.H1{margin-top:.3rem !important}
+.plutoui-toc.toc-embedded.aside section .toc-row.H1:first-child{margin-top:0 !important}
+.plutoui-toc.toc-embedded.aside section a{
+  display:block;
+  padding:.26rem 0 .26rem .85rem !important;
+  font-size:.8125rem;
+  font-weight:500 !important;
+  line-height:1.4;
+  color:color-mix(in oklab,var(--color-base-content) 56%,transparent);
+  overflow-wrap:break-word;
+  text-decoration:none;
+  background:transparent !important
+}
+.plutoui-toc.toc-embedded.aside section a:hover{
+  color:var(--color-base-content) !important;
+  font-weight:500 !important;
+  background:transparent !important
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.in-view{
+  background:transparent !important;
+  border-left-color:var(--color-primary) !important
+}
+.plutoui-toc.toc-embedded.aside section .toc-row.in-view a{
+  color:var(--color-primary) !important;
+  font-weight:500 !important
+}
+.plutoui-toc.toc-embedded.indent section .after-H2 a,
+.plutoui-toc.toc-embedded.indent section .after-H3 a{padding-left:.85rem !important}
+.plutoui-toc.toc-embedded.indent section a.H1{padding-left:.85rem !important;line-height:1.4}
+.plutoui-toc.toc-embedded.indent section a.H2{padding-left:1.3rem !important}
+.plutoui-toc.toc-embedded.indent section a.H3{padding-left:1.75rem !important}
+@container snap-notebook (min-width: 46rem){
+  .snap-toc-layout{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 12.75rem;
+    gap:1.5rem;
+    align-items:start
+  }
+  .snap-toc-layout>.snap-cells{grid-column:1;grid-row:1}
+  .snap-toc-layout>.plutoui-toc.toc-embedded.aside{
+    grid-column:2;
+    grid-row:1;
+    position:sticky !important;
+    top:var(--snapshot-toc-top,5.25rem) !important;
+    max-height:var(--snapshot-toc-max-height,calc(100vh - 6.75rem));
+    overflow-y:auto;
+    background:transparent;
+    border:none;
+    border-radius:0;
+    padding:.1rem 0 .5rem 0
+  }
+  .snap-toc-layout>.plutoui-toc.toc-embedded.aside.hide{
+    padding:.1rem 0 .25rem 0
+  }
+}
+/* Dark-mode filter for PlutoUI's black SVG toggle icon */
+:scope[data-theme="fun-dark"] .plutoui-toc .toc-toggle::before,
+:scope[data-theme="classic-dark"] .plutoui-toc .toc-toggle::before{filter:invert(1) opacity(.78)}
+.pl-plain{
+  font-family:var(--pl-mono);
+  font-size:.82rem;
+  line-height:1.45;
+  overflow-x:auto;
+  margin:0;
+  padding:.5rem .75rem;
+  border-radius:.4rem;
+  background:color-mix(in oklab,var(--color-base-200) 75%,transparent)
+}
 
 /* classic-light / classic-dark — 1:1 ports of Pluto's own palettes (Pluto
    frontend/themes/light.css and dark.css, v0.20.28) onto the standard DaisyUI
@@ -1858,6 +1984,316 @@ a:visited {
 </head>
 <body>
 
+<nav class="plutoui-toc aside indent" aria-label="Table of contents">  <header>
+    <span class="toc-toggle open-toc" role="button" tabindex="0" aria-label="Collapse notebook contents"></span>
+    <span class="toc-toggle closed-toc" role="button" tabindex="0" aria-label="Expand notebook contents"></span>
+    <span class="toc-title">Table of Contents</span>
+  </header>
+  <section></section>
+</nav>
+<script data-therapy-rerun>
+(function () {
+  function init() {
+    var navs = document.querySelectorAll(".plutoui-toc");
+    if (!navs.length) return;
+    navs.forEach(function (nav) {
+      if (nav.__pl_toc_init) return; nav.__pl_toc_init = true;
+      var section = nav.querySelector("section");
+      var embedded = nav.hasAttribute("data-embedded");
+      var lifecycle = new AbortController();
+      var mutationObserver = null;
+      var timers = [];
+      var rafId = null;
+      function later(fn, ms) {
+        var id = setTimeout(function () {
+          timers = timers.filter(function (x) { return x !== id; });
+          if (!lifecycle.signal.aborted) fn();
+        }, ms);
+        timers.push(id); return id;
+      }
+      // the notebook root this ToC belongs to (its nearest .snap-notebook, else <main>,
+      // else the document) — keeps the heading scan & scroll-spy strictly scoped.
+      var root = (nav.closest && nav.closest(".snap-notebook")) || document.querySelector("main") || document;
+      var DEPTH = 3; // PlutoUI default
+      var headById = {};
+      var currentHeads = [];
+      var headToRow = new Map();
+      var activeRow = null;
+      var clickLockHead = null;
+      var clickIdleTimer = null;
+      var clickMaxTimer = null;
+
+      function notebookScopeIndex() {
+        if (!embedded || root === document) return 0;
+        var all = document.querySelectorAll(".snap-notebook");
+        if (all.length <= 1) return 0;
+        var idx = Array.prototype.indexOf.call(all, root);
+        return idx >= 0 ? idx + 1 : 0;
+      }
+
+      function headerSelector() {
+        var sel = [];
+        for (var i = 1; i <= DEPTH; i++) { sel.push("pluto-output h" + i); }
+        return sel.join(",");
+      }
+      function getHeaders() {
+        return Array.prototype.filter.call(root.querySelectorAll(headerSelector()),
+          function (el) { return !el.classList.contains("no-toc"); });
+      }
+
+      var pendingHash = location.hash ? location.hash.slice(1) : "";
+      var hashRestoreToken = 0;
+      var hashRestoreCancelled = false;
+      function decodedHash(raw) {
+        try { return decodeURIComponent(raw); } catch (_) { return raw; }
+      }
+      function stickyOffset() {
+        var hdr = document.querySelector(".sn-topbar, header[class*='sticky']");
+        if (hdr) {
+          var rect = hdr.getBoundingClientRect();
+          if (rect.height > 0 && rect.height < 160) return rect.height + 24;
+        }
+        return 88;
+      }
+      function scrollHeading(h, behavior) {
+        // Collections put the notebook inside `.sn-main`, its own scroll pane.
+        // `scrollIntoView()` also scrolls overflow:hidden ancestors such as
+        // `.sn-body`, which nudges the entire notebook/sidebar shell. Move only
+        // the real notebook scroller and restore the shell to its fixed origin.
+        var scroller = h.closest && h.closest(".sn-main");
+        if (scroller) {
+          var shell = scroller.closest && scroller.closest(".sn-body");
+          if (shell) shell.scrollTop = 0;
+          var hr = h.getBoundingClientRect();
+          var sr = scroller.getBoundingClientRect();
+          var inset = 24;
+          var top = scroller.scrollTop + hr.top - sr.top - inset;
+          scroller.scrollTo({ top: Math.max(0, top), behavior: behavior });
+        } else {
+          var offset = stickyOffset();
+          var targetTop = window.scrollY + h.getBoundingClientRect().top - offset;
+          window.scrollTo({ top: Math.max(0, targetTop), behavior: behavior });
+        }
+      }
+      function restoreCollectionHash(heads) {
+        if (!pendingHash) return;
+        var hashId = decodedHash(pendingHash);
+        var target = heads.find(function (h) { return h.id === hashId; });
+        if (!target || !(target.closest && target.closest(".sn-main"))) return;
+        pendingHash = "";
+        var token = ++hashRestoreToken;
+        var apply = function () {
+          if (token !== hashRestoreToken || hashRestoreCancelled) return;
+          scrollHeading(target, "auto");
+        };
+        var afterLoad = function () {
+          [0, 150, 900].forEach(function (ms) {
+            later(function () { requestAnimationFrame(apply); }, ms);
+          });
+        };
+        if (document.readyState === "complete") afterLoad();
+        else window.addEventListener("load", afterLoad, { once: true, signal: lifecycle.signal });
+      }
+
+      function setActiveRow(row) {
+        if (row === activeRow) return;
+        if (activeRow) activeRow.classList.remove("in-view");
+        activeRow = row;
+        if (activeRow) {
+          activeRow.classList.add("in-view");
+          // Gently keep the active ToC row visible inside a scrollable ToC nav
+          if (!nav.classList.contains("hide") && nav.scrollHeight > nav.clientHeight + 4) {
+            var nr = nav.getBoundingClientRect();
+            var rr = activeRow.getBoundingClientRect();
+            if (rr.top < nr.top + 36 || rr.bottom > nr.bottom - 16) {
+              var nextTop = nav.scrollTop + (rr.top - nr.top) - (nav.clientHeight * 0.35);
+              nav.scrollTo({ top: Math.max(0, nextTop), behavior: "auto" });
+            }
+          }
+        }
+      }
+
+      function releaseClickLock() {
+        clickLockHead = null;
+        if (clickIdleTimer !== null) { clearTimeout(clickIdleTimer); clickIdleTimer = null; }
+        if (clickMaxTimer !== null) { clearTimeout(clickMaxTimer); clickMaxTimer = null; }
+      }
+      function armIdleRelease() {
+        if (clickIdleTimer !== null) clearTimeout(clickIdleTimer);
+        clickIdleTimer = later(function () { releaseClickLock(); scheduleSpy(); }, 220);
+      }
+
+      function updateActive() {
+        rafId = null;
+        if (!currentHeads.length) { setActiveRow(null); return; }
+        if (clickLockHead && headToRow.has(clickLockHead)) {
+          setActiveRow(headToRow.get(clickLockHead));
+          return;
+        }
+        var scroller = root.closest && root.closest(".sn-main");
+        var offset = scroller ? scroller.getBoundingClientRect().top + 48 : stickyOffset() + 16;
+        // When multiple notebooks live on one page, only highlight headings while
+        // THIS notebook intersects the active reading band.
+        if (embedded && root !== document && root.getBoundingClientRect) {
+          var rr = root.getBoundingClientRect();
+          if (rr.bottom < offset - 20 || rr.top > window.innerHeight * 0.85) {
+            setActiveRow(null);
+            return;
+          }
+        }
+        var chosen = null;
+        for (var i = 0; i < currentHeads.length; i++) {
+          var h = currentHeads[i];
+          if (!h.isConnected) continue;
+          var top = h.getBoundingClientRect().top;
+          if (top <= offset) chosen = h;
+          else break;
+        }
+        if (!chosen) chosen = currentHeads[0];
+        setActiveRow(headToRow.get(chosen) || null);
+      }
+
+      function scheduleSpy() {
+        if (lifecycle.signal.aborted) return;
+        if (clickLockHead) { armIdleRelease(); return; }
+        if (rafId !== null) return;
+        rafId = window.requestAnimationFrame(updateActive);
+      }
+
+      function cleanup() {
+        lifecycle.abort();
+        timers.forEach(clearTimeout); timers = [];
+        if (rafId !== null) { window.cancelAnimationFrame(rafId); rafId = null; }
+        mutationObserver && mutationObserver.disconnect();
+      }
+      window.addEventListener("therapy:router:before-swap", cleanup,
+        { once: true, signal: lifecycle.signal });
+
+      var lastSig = null;
+      function render() {
+        var heads = getHeaders();
+        var sig = heads.map(function (h) { return h.tagName + ":" + h.innerText; }).join("|");
+        if (sig === lastSig) return;
+        lastSig = sig;
+        currentHeads = heads;
+        headById = {};
+        headToRow.clear();
+        activeRow = null;
+        var scopeIdx = notebookScopeIndex();
+        var prefix = scopeIdx > 0 ? ("nb" + scopeIdx + "-") : "";
+        var frag = document.createDocumentFragment();
+        var last = "H1";
+        heads.forEach(function (h, i) {
+          var rawId = h.id || ("toc-h-" + i);
+          if (prefix && rawId.indexOf(prefix) !== 0) {
+            var existing = document.getElementById(rawId);
+            if (existing && existing !== h && !root.contains(existing)) {
+              rawId = prefix + rawId;
+            } else if (!h.id) {
+              rawId = prefix + rawId;
+            }
+          }
+          if (!h.id || h.id !== rawId) h.id = rawId;
+          var lvl = h.tagName; // H1..H6
+          var a = document.createElement("a");
+          a.className = lvl; a.href = "#" + h.id;
+          a.textContent = h.innerText;
+          a.addEventListener("click", function (e) {
+            e.preventDefault();
+            try { history.replaceState(null, "", a.getAttribute("href")); } catch (_) {}
+            releaseClickLock();
+            clickLockHead = h;
+            setActiveRow(headToRow.get(h) || null);
+            armIdleRelease();
+            clickMaxTimer = later(function () { releaseClickLock(); scheduleSpy(); }, 1800);
+            var reduced = window.matchMedia &&
+              window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            scrollHeading(h, reduced ? "auto" : "smooth");
+          });
+          var row = document.createElement("div");
+          row.className = "toc-row " + lvl + " after-" + last;
+          row.appendChild(a);
+          frag.appendChild(row);
+          headById[h.id] = row;
+          headToRow.set(h, row);
+          last = lvl;
+        });
+        section.replaceChildren(frag);
+        restoreCollectionHash(heads);
+        scheduleSpy();
+      }
+
+      function toggleNav(e) {
+        e.stopImmediatePropagation();
+        nav.__pl_user_toggled = true;
+        nav.classList.toggle("hide");
+      }
+      nav.addEventListener("click", function (e) {
+        var t = e.target.closest && e.target.closest(".toc-toggle");
+        if (t) toggleNav(e);
+      }, { signal: lifecycle.signal });
+      nav.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        var t = e.target.closest && e.target.closest(".toc-toggle");
+        if (t) { e.preventDefault(); toggleNav(e); }
+      }, { signal: lifecycle.signal });
+
+      // Responsive layout: when embedded in a wide container (>= 800px / 50rem),
+      // the ToC lives in its own scoped sticky right column and starts EXPANDED.
+      // On narrow containers (< 800px), it flows as a tidy collapsible top bar
+      // and starts collapsed so it never crowds small screens.
+      function matchListener() {
+        var w = (embedded && root.getBoundingClientRect ? root.getBoundingClientRect().width
+                 : (document.documentElement.scrollWidth || window.innerWidth));
+        var threshold = embedded ? 736 : 1000;
+        var small = w < threshold;
+        nav.classList.toggle("smallscreen", small);
+        if (!nav.__pl_user_toggled) nav.classList.toggle("hide", small);
+      }
+      window.addEventListener("resize", function () { matchListener(); scheduleSpy(); }, { passive: true, signal: lifecycle.signal });
+      var scrollTarget = (root.closest && root.closest(".sn-main")) || window;
+      scrollTarget.addEventListener("scroll", scheduleSpy, { passive: true, signal: lifecycle.signal });
+      window.addEventListener("scrollend", function () {
+        if (clickLockHead) { releaseClickLock(); scheduleSpy(); }
+      }, { passive: true, signal: lifecycle.signal });
+      ["wheel", "touchstart"].forEach(function (ev) {
+        window.addEventListener(ev, function () {
+          hashRestoreCancelled = true; ++hashRestoreToken;
+          if (clickLockHead) { releaseClickLock(); scheduleSpy(); }
+        }, { passive: true, signal: lifecycle.signal });
+      });
+      window.addEventListener("keydown", function (e) {
+        if (["ArrowDown","ArrowUp","PageDown","PageUp","Home","End"," "].indexOf(e.key) >= 0) {
+          hashRestoreCancelled = true; ++hashRestoreToken;
+          if (clickLockHead) { releaseClickLock(); scheduleSpy(); }
+        }
+      }, { signal: lifecycle.signal });
+      window.addEventListener("hashchange", function () {
+        pendingHash = location.hash ? location.hash.slice(1) : "";
+        hashRestoreCancelled = false;
+        restoreCollectionHash(getHeaders());
+        scheduleSpy();
+      }, { signal: lifecycle.signal });
+
+      render();
+      [100, 1000, 3000].forEach(function (ms) { later(render, ms); });
+      var cellsArea = (root.querySelector && root.querySelector(".snap-cells")) ||
+                      (root.querySelector && root.querySelector("main")) ||
+                      (root === document ? null : root);
+      if ("MutationObserver" in window && cellsArea && !cellsArea.contains(nav)) {
+        var deb = null;
+        mutationObserver = new MutationObserver(function () {
+          clearTimeout(deb); deb = later(render, 200);
+        });
+        mutationObserver.observe(cellsArea, { childList: true, subtree: true });
+      }
+      matchListener();
+    });
+  }
+  document.readyState === "loading"
+    ? document.addEventListener("DOMContentLoaded", init) : init();
+})();
+</script>
 <main>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">using PlutoUI, PlutoTeachingTools, PlutoImageCoordinatePicker, WasmMakie</code></pre></div>
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">using ImageShow, ImageIO, Colors</code></pre></div>
@@ -1899,7 +2335,7 @@ a:visited {
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-59620b66-798a-4723-b14b-596a355462bc"><div class="markdown"><h4 id="Calculating-numbers">Calculating numbers</h4>
 <p>Step 1: choose an initial value <span class="tex">$z_0$</span> :</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-1dfe4357-af4d-4db4-9a10-05219737041a"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>z0&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="z0" unique_id="ixcijzetmgzo"><input type='range' min='1' max='21' value='12'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-1dfe4357-af4d-4db4-9a10-05219737041a"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>z0&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="z0" unique_id="zrtolpexwcdh"><input type='range' min='1' max='21' value='12'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -1917,7 +2353,7 @@ a:visited {
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -1936,7 +2372,7 @@ a:visited {
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-6c49089e-9b7c-47ff-adcb-62ca2af3acdd"><div class="markdown"><div class="admonition danger"><p class="admonition-title">Fun Julia Alert!</p><p>Now check out this piece of cool Julia code. Can you guess what it does?</p>
 </div>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-3f8e294c-ddeb-4509-b5d5-4e86284dfd34"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>n&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="n" unique_id="nloaaxvjtuwv"><input type='range' min='1' max='10' value='5'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-3f8e294c-ddeb-4509-b5d5-4e86284dfd34"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>n&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="n" unique_id="qowowibhccrx"><input type='range' min='1' max='10' value='5'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -1954,7 +2390,7 @@ a:visited {
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -1975,7 +2411,7 @@ end;</code></pre></div>
 <p><strong>Tip:</strong> Move both the <span class="tex">$n$</span> <strong>and</strong> the <span class="tex">$z_0$</span> sliders around if you need help&#33;</p>
 </blockquote>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-dc9a7c58-0911-42ce-a985-c414ed5bba22"><div class="markdown"><p><bond def="show_answer" unique_id="pbydpjadoiwh"><input type="checkbox"></bond> Show answer</p>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-dc9a7c58-0911-42ce-a985-c414ed5bba22"><div class="markdown"><p><bond def="show_answer" unique_id="izkjxqhttdbp"><input type="checkbox"></bond> Show answer</p>
 </div></pluto-output></div>
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-75a7a805-508b-4977-a667-0369421f7433"><div class="markdown"><h3 id="The-Sequence">The Sequence</h3>
 <p>Now let&#39;s put it together&#33; </p>
@@ -1994,7 +2430,7 @@ end;</code></pre></div>
 end;</code></pre></div>
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-a3bce920-0be0-49cd-b639-4042a71b0001"><div class="markdown"><p>Change the initial value and n and observe how the series changes&#33;</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-066c0e7b-f127-40e9-af96-a0d03b559043"><div class="markdown"><p><span class="tex">$z_0 &#61;$</span> <bond def="initial_value" unique_id="hqwdphrezhfm"><input type='range' min='1' max='21' value='1'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-066c0e7b-f127-40e9-af96-a0d03b559043"><div class="markdown"><p><span class="tex">$z_0 &#61;$</span> <bond def="initial_value" unique_id="vtxfcyylczze"><input type='range' min='1' max='21' value='1'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2012,14 +2448,14 @@ end;</code></pre></div>
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>-10</output></bond></p>
-<p><span class="tex">$n &#61;$</span> <bond def="max_n" unique_id="awmhlyqfykac"><input type='range' min='1' max='20' value='1'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<p><span class="tex">$n &#61;$</span> <bond def="max_n" unique_id="gqiheighxjvq"><input type='range' min='1' max='20' value='1'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2037,7 +2473,7 @@ end;</code></pre></div>
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -2093,7 +2529,7 @@ end;</code></pre></div>
 	end
 	return series
 end;</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-bc4a4421-f543-4bfc-8214-3d97468f89e7"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>initial_value_with_c&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="initial_value_with_c" unique_id="avsuoqmnscvm"><input type='range' min='1' max='21' value='12'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-bc4a4421-f543-4bfc-8214-3d97468f89e7"><label style='display: flex; flex-wrap: wrap; align-items: baseline;'><code style='color: var(--cm-color-variable) !important; font-weight: 700;'>initial_value_with_c&nbsp<span style="opacity: .6">=</span>&nbsp</code><bond def="initial_value_with_c" unique_id="aaxzeqtdpirs"><input type='range' min='1' max='21' value='12'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2111,7 +2547,7 @@ end;</code></pre></div>
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -2156,7 +2592,7 @@ end;</code></pre></div>
  </pluto-output></div>
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-c83c1af8-5f41-428d-b554-e3679fdbdf54"><div class="markdown"><p><strong>👇 Click anywhere to chose a point&#33;</strong></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-7d05121b-1932-4018-ba1a-fdfecaefa54a"><bond def="c" unique_id="chybrciopirj"><script data-therapy-rerun id="hello">(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-7d05121b-1932-4018-ba1a-fdfecaefa54a"><bond def="c" unique_id="xywriblwlxil"><script data-therapy-rerun id="hello">(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const __pub={"52c17404-eed2-11f1-aa07-7d65c00d926b/30bd241b8aadb282":{"__b64":"PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMzAwIDMwMCIgc3R5bGU9Im1heC13aWR0aDoxMDAlO2hlaWdodDphdXRvO2NvbG9yOmJsYWNrIj4KCjxkZWZzPgogICAgPG1hcmtlciBpZD0idHJpYW5nbGUiIHZpZXdCb3g9IjAgMCAxMCAxMCIgcmVmWD0iMSIgcmVmWT0iNSIgbWFya2VyVW5pdHM9InN0cm9rZVdpZHRoIiBtYXJrZXJXaWR0aD0iMTAiIG1hcmtlckhlaWdodD0iMTAiIG9yaWVudD0iYXV0by1zdGFydC1yZXZlcnNlIj4KICAgICAgPHBhdGggZD0iTSAwIDAgTCAxMCA1IEwgMCAxMCB6IiBmaWxsPSJjdXJyZW50Q29sb3IiPjwvcGF0aD4KICAgIDwvbWFya2VyPgogIDwvZGVmcz4KCjxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ3aGl0ZSIgcng9IjFlbSIvPgoKPGxpbmUgeDE9IjEwIiB4Mj0iMjkwIiB5MT0iMTUwIiB5Mj0iMTUwIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgbWFya2VyLXN0YXJ0PSJ1cmwoI3RyaWFuZ2xlKSIgbWFya2VyLWVuZD0idXJsKCN0cmlhbmdsZSkiPjwvbGluZT4KCjxsaW5lIHkxPSIxMCIgeTI9IjI5MCIgeDE9IjE1MCIgeDI9IjE1MCIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIG1hcmtlci1zdGFydD0idXJsKCN0cmlhbmdsZSkiIG1hcmtlci1lbmQ9InVybCgjdHJpYW5nbGUpIj48L2xpbmU+CjxjaXJjbGUgY3g9IjE1MCIgY3k9IjE1MCIgcj0iMyIgZmlsbD0iY3VycmVudENvbG9yIj48L2NpcmNsZT4KCjxnIHN0eWxlPSIgICAgZm9udC1mYW1pbHk6IG1hdGg7CiAgICBmb250LXN0eWxlOiBpdGFsaWM7CiAgICBmb250LXNpemU6IDE3cHg7Ij4KCjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI2MCwgMTQwKSI+Cjx0ZXh0IGZpbGw9ImN1cnJlbnRDb2xvciI+UmVhbDwvdGV4dD4KPC9nPgoKPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTcwLCA1MCkgcm90YXRlKC05MCkiPgo8dGV4dCB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSJjdXJyZW50Q29sb3IiPkltYWdpbmFyeTwvdGV4dD4KPC9nPgoKCjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE1MCwgMTUwKSI+Cjx0ZXh0IHRleHQtYW5jaG9yPSJlbmQiIGZpbGw9ImN1cnJlbnRDb2xvciIgZHg9Ii0xMCIgZHk9IjIwIj4wPC90ZXh0Pgo8L2c+CgoKCjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDI3MCwgMTUwKSI+CjxsaW5lIHkxPSItNSIgeTI9IjUiIHN0cm9rZT0iY3VycmVudENvbG9yIj48L2xpbmU+Cjx0ZXh0IHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9ImN1cnJlbnRDb2xvciIgZHk9IjIwIj4xPC90ZXh0Pgo8L2c+CjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDMwLCAxNTApIj4KPGxpbmUgeTE9Ii01IiB5Mj0iNSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiPjwvbGluZT4KPHRleHQgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iY3VycmVudENvbG9yIiBkeT0iMjAiPi0xPC90ZXh0Pgo8L2c+CgoKCgoKPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTUwLCAzMCkiPgo8bGluZSB4MT0iLTUiIHgyPSI1IiBzdHJva2U9ImN1cnJlbnRDb2xvciI+PC9saW5lPgo8dGV4dCB0ZXh0LWFuY2hvcj0iZW5kIiBmaWxsPSJjdXJyZW50Q29sb3IiIGR5PSIuNWNoIiBkeD0iLTEwIj5pPC90ZXh0Pgo8L2c+CjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDE1MCwgMjcwKSI+CjxsaW5lIHgxPSItNSIgeDI9IjUiIHN0cm9rZT0iY3VycmVudENvbG9yIj48L2xpbmU+Cjx0ZXh0IHRleHQtYW5jaG9yPSJlbmQiIGZpbGw9ImN1cnJlbnRDb2xvciIgZHk9Ii41Y2giIGR4PSItMTAiPi1pPC90ZXh0Pgo8L2c+CgoKCjwvZz4KCjwvc3ZnPg=="}};const getPublishedObject=function(id){var e=__pub[id];if(!e)return undefined;if(e.__b64){var b=atob(e.__b64),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}return e.v;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 
 		const wrapper = this ?? html`
@@ -2173,7 +2609,7 @@ end;</code></pre></div>
 		img.style.cssText = ""
 
 		const img_url = undefined
-		const img_data = /* See the documentation for AbstractPlutoDingetjes.Display.published_to_js */ getPublishedObject("b0b19bd8-eeba-11f1-a164-ed0088a793d5/dca105e1fbfc6e5d")
+		const img_data = /* See the documentation for AbstractPlutoDingetjes.Display.published_to_js */ getPublishedObject("52c17404-eed2-11f1-aa07-7d65c00d926b/30bd241b8aadb282")
 		const mime = "image/svg+xml"
 
 		const pointer_url = "data:image/svg+xml;base64,PHN2Zwp3aWR0aD0iMjAiCmhlaWdodD0iMjAiCiAgdmlld0JveD0iMCAwIDIwIDIwIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgPGNpcmNsZSBmaWxsPSJ3aGl0ZSIgc3Ryb2tlPSJibGFjayIgY3g9IjEwIiBjeT0iMTAiIHI9IjgiIHN0cm9rZS13aWR0aD0iNCIgLz4KCjwvc3ZnPgoK"
@@ -2333,7 +2769,7 @@ end;</code></pre></div>
 		}
 		return wrapper
 		
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><style>
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><style>
 		
 		.PlutoImageCoordinatePicker {
 			touch-action: none;
@@ -2464,7 +2900,11 @@ end</code></pre></div>
 </div></pluto-output></div>
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-119d2282-5d2e-494f-96cb-82e9c4f0bb92"><div class="markdown"><p>Choose 2 of your favorite colors &#40;ideally they should match each other 😉&#41;:</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.reactdomelement+object" id="out-bad211bc-220c-43dd-ade6-7b63f980f524">Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "display: flex; flex-direction: row;"), :tag =&gt; "div", :children =&gt; Any[(Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "flex: 0 1 49.0%;"), :tag =&gt; "div", :children =&gt; Any[("&lt;div class=\"markdown\"&gt;&lt;p&gt;First color:&lt;/p&gt;\n&lt;bond def=\"color1\" unique_id=\"ibgaophgdihh\"&gt;&lt;select&gt;&lt;option value='puiselect-1'&gt;gold&lt;/option&gt;&lt;option value='puiselect-2'&gt;teal&lt;/option&gt;&lt;option value='puiselect-3'&gt;crimson&lt;/option&gt;&lt;option value='puiselect-4'&gt;navy&lt;/option&gt;&lt;option value='puiselect-5'&gt;magenta&lt;/option&gt;&lt;/select&gt;&lt;/bond&gt;\n&lt;/div&gt;", MIME type text/html)]), MIME type application/vnd.pluto.reactdomelement+object), (Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "flex: 0 0 2%;"), :tag =&gt; "div", :children =&gt; Any[]), MIME type application/vnd.pluto.reactdomelement+object), (Dict{Symbol, Any}(:attributes =&gt; Dict{String, Any}("class" =&gt; nothing, "style" =&gt; "flex: 0 1 49.0%;"), :tag =&gt; "div", :children =&gt; Any[("&lt;div class=\"markdown\"&gt;&lt;p&gt;Second color:&lt;/p&gt;\n&lt;bond def=\"color2\" unique_id=\"kxfvvxkcfvsi\"&gt;&lt;select&gt;&lt;option value='puiselect-1'&gt;green&lt;/option&gt;&lt;option value='puiselect-2'&gt;purple&lt;/option&gt;&lt;option value='puiselect-3'&gt;orange&lt;/option&gt;&lt;option value='puiselect-4'&gt;black&lt;/option&gt;&lt;option value='puiselect-5'&gt;blue&lt;/option&gt;&lt;/select&gt;&lt;/bond&gt;\n&lt;/div&gt;", MIME type text/html)]), MIME type application/vnd.pluto.reactdomelement+object)])</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="application/vnd.pluto.reactdomelement+object" id="out-bad211bc-220c-43dd-ade6-7b63f980f524"><div style="display: flex; flex-direction: row;"><div style="flex: 0 1 49.0%;"><div class="markdown"><p>First color:</p>
+<bond def="color1" unique_id="crvqgcbgvxdc"><select><option value='puiselect-1'>gold</option><option value='puiselect-2'>teal</option><option value='puiselect-3'>crimson</option><option value='puiselect-4'>navy</option><option value='puiselect-5'>magenta</option></select></bond>
+</div></div><div style="flex: 0 0 2%;"></div><div style="flex: 0 1 49.0%;"><div class="markdown"><p>Second color:</p>
+<bond def="color2" unique_id="dumlyifcwjwn"><select><option value='puiselect-1'>green</option><option value='puiselect-2'>purple</option><option value='puiselect-3'>orange</option><option value='puiselect-4'>black</option><option value='puiselect-5'>blue</option></select></bond>
+</div></div></div></pluto-output></div>
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-98fbff5f-df70-4ee6-a2b3-7d56b6299140"><div class="markdown"><h2 id="Construct-Fractals">Construct Fractals</h2>
 <p>Now we have everything we need to construct a fractal from the Julia set. </p>
 </div></pluto-output></div>
@@ -2488,7 +2928,7 @@ end</code></pre></div>
 </div></pluto-output></div>
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-9c83bdc9-8796-47cf-9a83-65dda43099bf"><div class="markdown"><p><strong>👇 Drag the sliders to choose the constant <span class="tex">$c &#61; c_x &#43; i\,c_y$</span>, zoom, and detail&#33;</strong></p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-454f51c5-c11d-405b-b3e2-7ef289aec7db"><div class="markdown"><p><span class="tex">$c_x &#61;$</span> <bond def="julia_cx" unique_id="wuyphhkndywu"><input type='range' min='1' max='101' value='49'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-454f51c5-c11d-405b-b3e2-7ef289aec7db"><div class="markdown"><p><span class="tex">$c_x &#61;$</span> <bond def="julia_cx" unique_id="mglenzsfcjox"><input type='range' min='1' max='101' value='49'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2506,14 +2946,14 @@ end</code></pre></div>
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>-0.04</output></bond></p>
-<p><span class="tex">$c_y &#61;$</span> <bond def="julia_cy" unique_id="vujbiqwpistu"><input type='range' min='1' max='101' value='87'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<p><span class="tex">$c_y &#61;$</span> <bond def="julia_cy" unique_id="rsiddckfpjzd"><input type='range' min='1' max='101' value='87'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2531,14 +2971,14 @@ end</code></pre></div>
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>0.72</output></bond></p>
-<p>zoom <bond def="julia_zoom" unique_id="hndexyjpmhcf"><input type='range' min='1' max='8' value='1'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<p>zoom <bond def="julia_zoom" unique_id="qreysagxqaat"><input type='range' min='1' max='8' value='1'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2556,13 +2996,13 @@ end</code></pre></div>
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
     					margin-left: 3px;
     					transform: translateY(-4px);
-    					display: inline-block;'>1</output></bond> · detail <bond def="julia_iter" unique_id="wvwmmxkkdcxd"><input type='range' min='1' max='23' value='11'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+    					display: inline-block;'>1</output></bond> · detail <bond def="julia_iter" unique_id="krgwklpdsqrv"><input type='range' min='1' max='23' value='11'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2580,7 +3020,7 @@ end</code></pre></div>
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -2593,7 +3033,7 @@ end</code></pre></div>
 <p>The <strong>Julia set</strong> above fixes one constant <span class="tex">$c$</span> and sweeps the <em>starting</em> point <span class="tex">$z_0$</span> across the plane. The <strong>Mandelbrot set</strong> does the opposite: it starts every pixel at <span class="tex">$z_0 &#61; 0$</span> and uses the pixel&#39;s own coordinate as <span class="tex">$c$</span>. The result is the single most famous fractal in mathematics — and the same simple loop <span class="tex">$z \\leftarrow z^2 &#43; c$</span> draws it.</p>
 <p>Pan with the centre sliders and zoom in to find miniature copies of the whole shape hiding along its edge.</p>
 </div></pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-c2a1b3d4-8f55-4b1e-a03f-2d1b6e7f4c82"><div class="markdown"><p>centre <span class="tex">$x$</span> <bond def="mb_cx" unique_id="pgbmommbvtvm"><input type='range' min='1' max='151' value='76'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-c2a1b3d4-8f55-4b1e-a03f-2d1b6e7f4c82"><div class="markdown"><p>centre <span class="tex">$x$</span> <bond def="mb_cx" unique_id="vhvwqqyjnwqk"><input type='range' min='1' max='151' value='76'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2611,14 +3051,14 @@ end</code></pre></div>
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>-0.5</output></bond></p>
-<p>centre <span class="tex">$y$</span> <bond def="mb_cy" unique_id="hkegjegysvdx"><input type='range' min='1' max='126' value='63'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<p>centre <span class="tex">$y$</span> <bond def="mb_cy" unique_id="quviplxkpsbi"><input type='range' min='1' max='126' value='63'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2636,14 +3076,14 @@ end</code></pre></div>
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
     					margin-left: 3px;
     					transform: translateY(-4px);
     					display: inline-block;'>-0.01</output></bond></p>
-<p>zoom <bond def="mb_zoom" unique_id="lmihjqhwlfcx"><input type='range' min='1' max='8' value='1'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+<p>zoom <bond def="mb_zoom" unique_id="nctkaezzwjja"><input type='range' min='1' max='8' value='1'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2661,13 +3101,13 @@ end</code></pre></div>
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
     					margin-left: 3px;
     					transform: translateY(-4px);
-    					display: inline-block;'>1</output></bond> · detail <bond def="mb_iter" unique_id="qrikpqkrmtgb"><input type='range' min='1' max='23' value='11'><script data-therapy-rerun>(function(){const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const html=function(strings,...values){const t=document.createElement('template');t.innerHTML=String.raw({raw:strings},...values);return t.content.childNodes.length===1?t.content.firstChild:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
+    					display: inline-block;'>1</output></bond> · detail <bond def="mb_iter" unique_id="ggkzyxxsfjun"><input type='range' min='1' max='23' value='11'><script data-therapy-rerun>(function(){"use strict";const currentScript=document.currentScript;let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});const getPublishedObject=function(){return undefined;};const html=function(strings,...values){const t=document.createElement('template');const slots=[];let out='';for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}t.innerHTML=out;for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot="'+slots[i][0]+'"]');if(ph)ph.replaceWith(slots[i][1]);}const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});return nodes.length===1?nodes[0]:t.content;};const Generators=window.Generators||(window.Generators={input:function(el){let first=true,waiter=null;const read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};}});const __run=async function(){
 
 					const input_el = currentScript.previousElementSibling
 					const output_el = currentScript.nextElementSibling
@@ -2685,7 +3125,7 @@ end</code></pre></div>
 						input_el.removeEventListener("input", update_output)
 					})
 					
-};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run()).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
+};const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();})();</script><output style='
 						font-family: system-ui;
 						font-variant-numeric: tabular-nums;
     					font-size: 15px;
@@ -2702,7 +3142,67 @@ end</code></pre></div>
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-98d7894e-3a9f-4df4-b282-fe4566d3c0f7">escape_color (generic function with 1 method)</pluto-output></div>
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-6233f626-19e9-4012-ba72-e9ca2386ab27">ComplexNumberPicker (generic function with 1 method)</pluto-output></div>
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-0cfe1f7a-bdae-443d-a1d2-4a503c05ea62">SVG</pluto-output></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="image/svg+xml" id="out-ef869b3a-011f-4df5-90e8-f8f9a57e0375">UInt8[0x3c, 0x73, 0x76, 0x67, 0x20, 0x78, 0x6d, 0x6c, 0x6e, 0x73, 0x3d, 0x22, 0x68, 0x74, 0x74, 0x70, 0x3a, 0x2f, 0x2f, 0x77, 0x77, 0x77, 0x2e, 0x77, 0x33, 0x2e, 0x6f, 0x72, 0x67, 0x2f, 0x32, 0x30, 0x30, 0x30, 0x2f, 0x73, 0x76, 0x67, 0x22, 0x20, 0x77, 0x69, 0x64, 0x74, 0x68, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x76, 0x69, 0x65, 0x77, 0x42, 0x6f, 0x78, 0x3d, 0x22, 0x30, 0x20, 0x30, 0x20, 0x33, 0x30, 0x30, 0x20, 0x33, 0x30, 0x30, 0x22, 0x20, 0x73, 0x74, 0x79, 0x6c, 0x65, 0x3d, 0x22, 0x6d, 0x61, 0x78, 0x2d, 0x77, 0x69, 0x64, 0x74, 0x68, 0x3a, 0x31, 0x30, 0x30, 0x25, 0x3b, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3a, 0x61, 0x75, 0x74, 0x6f, 0x3b, 0x63, 0x6f, 0x6c, 0x6f, 0x72, 0x3a, 0x62, 0x6c, 0x61, 0x63, 0x6b, 0x22, 0x3e, 0x0a, 0x0a, 0x3c, 0x64, 0x65, 0x66, 0x73, 0x3e, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x3c, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x20, 0x69, 0x64, 0x3d, 0x22, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x22, 0x20, 0x76, 0x69, 0x65, 0x77, 0x42, 0x6f, 0x78, 0x3d, 0x22, 0x30, 0x20, 0x30, 0x20, 0x31, 0x30, 0x20, 0x31, 0x30, 0x22, 0x20, 0x72, 0x65, 0x66, 0x58, 0x3d, 0x22, 0x31, 0x22, 0x20, 0x72, 0x65, 0x66, 0x59, 0x3d, 0x22, 0x35, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x55, 0x6e, 0x69, 0x74, 0x73, 0x3d, 0x22, 0x73, 0x74, 0x72, 0x6f, 0x6b, 0x65, 0x57, 0x69, 0x64, 0x74, 0x68, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x57, 0x69, 0x64, 0x74, 0x68, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x48, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x6f, 0x72, 0x69, 0x65, 0x6e, 0x74, 0x3d, 0x22, 0x61, 0x75, 0x74, 0x6f, 0x2d, 0x73, 0x74, 0x61, 0x72, 0x74, 0x2d, 0x72, 0x65, 0x76, 0x65, 0x72, 0x73, 0x65, 0x22, 0x3e, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x3c, 0x70, 0x61, 0x74, 0x68, 0x20, 0x64, 0x3d, 0x22, 0x4d, 0x20, 0x30, 0x20, 0x30, 0x20, 0x4c, 0x20, 0x31, 0x30, 0x20, 0x35, 0x20, 0x4c, 0x20, 0x30, 0x20, 0x31, 0x30, 0x20, 0x7a, 0x22, 0x20, 0x66, 0x69, 0x6c, 0x6c, 0x3d, 0x22, 0x63, 0x75, 0x72, 0x72, 0x65, 0x6e, 0x74, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x22, 0x3e, 0x3c, 0x2f, 0x70, 0x61, 0x74, 0x68, 0x3e, 0x0a, 0x20, 0x20, 0x20, 0x20, 0x3c, 0x2f, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x3e, 0x0a, 0x20, 0x20, 0x3c, 0x2f, 0x64, 0x65, 0x66, 0x73, 0x3e, 0x0a, 0x0a, 0x3c, 0x72, 0x65, 0x63, 0x74, 0x20, 0x77, 0x69, 0x64, 0x74, 0x68, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x68, 0x65, 0x69, 0x67, 0x68, 0x74, 0x3d, 0x22, 0x33, 0x30, 0x30, 0x22, 0x20, 0x66, 0x69, 0x6c, 0x6c, 0x3d, 0x22, 0x77, 0x68, 0x69, 0x74, 0x65, 0x22, 0x20, 0x72, 0x78, 0x3d, 0x22, 0x31, 0x65, 0x6d, 0x22, 0x2f, 0x3e, 0x0a, 0x0a, 0x3c, 0x6c, 0x69, 0x6e, 0x65, 0x20, 0x78, 0x31, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x78, 0x32, 0x3d, 0x22, 0x32, 0x39, 0x30, 0x22, 0x20, 0x79, 0x31, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x79, 0x32, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x73, 0x74, 0x72, 0x6f, 0x6b, 0x65, 0x3d, 0x22, 0x63, 0x75, 0x72, 0x72, 0x65, 0x6e, 0x74, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x2d, 0x73, 0x74, 0x61, 0x72, 0x74, 0x3d, 0x22, 0x75, 0x72, 0x6c, 0x28, 0x23, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x29, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x2d, 0x65, 0x6e, 0x64, 0x3d, 0x22, 0x75, 0x72, 0x6c, 0x28, 0x23, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x29, 0x22, 0x3e, 0x3c, 0x2f, 0x6c, 0x69, 0x6e, 0x65, 0x3e, 0x0a, 0x0a, 0x3c, 0x6c, 0x69, 0x6e, 0x65, 0x20, 0x79, 0x31, 0x3d, 0x22, 0x31, 0x30, 0x22, 0x20, 0x79, 0x32, 0x3d, 0x22, 0x32, 0x39, 0x30, 0x22, 0x20, 0x78, 0x31, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x78, 0x32, 0x3d, 0x22, 0x31, 0x35, 0x30, 0x22, 0x20, 0x73, 0x74, 0x72, 0x6f, 0x6b, 0x65, 0x3d, 0x22, 0x63, 0x75, 0x72, 0x72, 0x65, 0x6e, 0x74, 0x43, 0x6f, 0x6c, 0x6f, 0x72, 0x22, 0x20, 0x6d, 0x61, 0x72, 0x6b, 0x65, 0x72, 0x2d, 0x73, 0x74, 0x61, 0x72, 0x74, 0x3d, 0x22, 0x75, 0x72, 0x6c, 0x28, 0x23, 0x74, 0x72, 0x69, 0x61, 0x6e, 0x67, 0x6c, 0x65, 0x29, 0x22</pluto-output></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="image/svg+xml" id="out-ef869b3a-011f-4df5-90e8-f8f9a57e0375"><svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300" style="max-width:100%;height:auto;color:black">
+
+<defs>
+    <marker id="triangle" viewBox="0 0 10 10" refX="1" refY="5" markerUnits="strokeWidth" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"></path>
+    </marker>
+  </defs>
+
+<rect width="300" height="300" fill="white" rx="1em"/>
+
+<line x1="10" x2="290" y1="150" y2="150" stroke="currentColor" marker-start="url(#triangle)" marker-end="url(#triangle)"></line>
+
+<line y1="10" y2="290" x1="150" x2="150" stroke="currentColor" marker-start="url(#triangle)" marker-end="url(#triangle)"></line>
+<circle cx="150" cy="150" r="3" fill="currentColor"></circle>
+
+<g style="    font-family: math;
+    font-style: italic;
+    font-size: 17px;">
+
+<g transform="translate(260, 140)">
+<text fill="currentColor">Real</text>
+</g>
+
+<g transform="translate(170, 50) rotate(-90)">
+<text text-anchor="middle" fill="currentColor">Imaginary</text>
+</g>
+
+
+<g transform="translate(150, 150)">
+<text text-anchor="end" fill="currentColor" dx="-10" dy="20">0</text>
+</g>
+
+
+
+<g transform="translate(270, 150)">
+<line y1="-5" y2="5" stroke="currentColor"></line>
+<text text-anchor="middle" fill="currentColor" dy="20">1</text>
+</g>
+<g transform="translate(30, 150)">
+<line y1="-5" y2="5" stroke="currentColor"></line>
+<text text-anchor="middle" fill="currentColor" dy="20">-1</text>
+</g>
+
+
+
+
+
+<g transform="translate(150, 30)">
+<line x1="-5" x2="5" stroke="currentColor"></line>
+<text text-anchor="end" fill="currentColor" dy=".5ch" dx="-10">i</text>
+</g>
+<g transform="translate(150, 270)">
+<line x1="-5" x2="5" stroke="currentColor"></line>
+<text text-anchor="end" fill="currentColor" dy=".5ch" dx="-10">-i</text>
+</g>
+
+
+
+</g>
+
+</svg></pluto-output></div>
 </main>
 <script id="snapshot-file-protocol-warning">
 (function () {
@@ -2738,7 +3238,7 @@ end</code></pre></div>
       });
       const holder = b.firstElementChild;
       if (!inputs.length) {
-        if (holder && holder.value !== undefined) vals[b.getAttribute("def")] = holder.value;
+        if (holder && holder.value !== undefined) vals[b.getAttribute("def")] = ArrayBuffer.isView(holder.value) ? Array.from(holder.value) : holder.value;
         return;
       }
       function inputValue(inp) {
@@ -2775,9 +3275,13 @@ end</code></pre></div>
     });
     return vals;
   }
+  function activeRenderAll() {
+    return (root !== document && root.__pi_renderAll) || window.__pi_renderAll;
+  }
   async function rerender() {
     if (lifecycle.signal.aborted || !root.isConnected) return;
-    if (window.__pi_renderAll) { try { await window.__pi_renderAll(collectBonds()); } catch (e) { console.warn(e); } }
+    var fn = activeRenderAll();
+    if (fn) { try { await fn(collectBonds()); } catch (e) { console.warn(e); } }
   }
   document.addEventListener("input", function (e) {
     var bond = e.target.closest && e.target.closest("bond[def]");
@@ -2793,7 +3297,7 @@ end</code></pre></div>
   }, { capture: true, signal: lifecycle.signal });
   (function wait() {
     if (lifecycle.signal.aborted || !root.isConnected) return;
-    window.__pi_renderAll ? rerender() : (waitTimer = setTimeout(wait, 50));
+    activeRenderAll() ? rerender() : (waitTimer = setTimeout(wait, 50));
   })();
 })();
 </script>
@@ -2810,7 +3314,7 @@ end</code></pre></div>
     if (observer) observer.disconnect();
   }, { once: true, signal: lifecycle.signal });
   function render() { root.querySelectorAll(".tex").forEach(function (s) {
-    if (s.dataset.r) return;
+    if (s.dataset.r || s.querySelector('.katex')) { s.dataset.r = '1'; return; }
     var t = s.textContent.trim();
     var disp = t.indexOf("$$") === 0;
     t = t.replace(/^\$\$?/, "").replace(/\$\$?$/, "");

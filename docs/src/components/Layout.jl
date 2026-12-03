@@ -28,14 +28,15 @@ function Layout(content)
         RawHtml("""<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">"""),
-        Div(:class => "min-h-screen flex flex-col",
+        Div(:class => "min-h-screen flex flex-col overflow-x-clip",
             Header(:class => "sn-topbar sticky top-0 z-30",
-                Div(:class => "w-full max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4",
+                Div(:class => "w-full max-w-7xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4",
                     PIWordmark(),
                     Nav(:class => "flex items-center gap-2 sm:gap-4",
                         Div(:class => "flex items-center gap-1 sm:gap-2",
                             A(:href => "$(base)/how-it-works/", :class => "px-2.5 py-1.5 rounded-lg text-sm font-medium text-base-content/70 hover:text-base-content hover:bg-base-300/50 transition-colors no-underline hidden sm:inline-flex", "How it works"),
                             A(:href => "$(base)/notebooks/", :class => "px-2.5 py-1.5 rounded-lg text-sm font-medium text-base-content/70 hover:text-base-content hover:bg-base-300/50 transition-colors no-underline inline-flex", "Notebooks"),
+                            A(:href => "$(base)/composition/", :class => "px-2.5 py-1.5 rounded-lg text-sm font-medium text-base-content/70 hover:text-base-content hover:bg-base-300/50 transition-colors no-underline hidden md:inline-flex", "Composition"),
                         ),
                         Span(:class => "hidden md:block h-4 w-px bg-base-300", :aria_hidden => "true"),
                         Div(:class => "flex items-center gap-2",
@@ -53,16 +54,16 @@ function Layout(content)
                     ),
                 ),
             ),
-            MainEl(:id => "page-content", :class => "flex-1 w-full max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14",
+            MainEl(:id => "page-content", :class => "flex-1 w-full max-w-7xl mx-auto px-5 sm:px-8 py-10 sm:py-14",
                 content
             ),
-            Footer(:class => "w-full max-w-6xl mx-auto px-5 sm:px-8 py-10 border-t border-base-300/70 text-center space-y-2",
+            Footer(:class => "w-full max-w-7xl mx-auto px-5 sm:px-8 py-10 border-t border-base-300/70 text-center space-y-2",
                 P(:class => "text-sm text-base-content/60",
                     "Pluto notebooks compiled to WebAssembly islands and hosted as native Therapy components, with no Julia server."),
             ),
         ),
         # Toggle fun-light <-> fun-dark on <html> + every inline .snap-notebook,
         # and sync newly swapped notebooks after Therapy SPA loads.
-        RawHtml("""<script>(function(){if(window.__piThemeWired)return;window.__piThemeWired=1;function syncTheme(t){document.querySelectorAll('.snap-notebook').forEach(function(n){n.setAttribute('data-theme',t)});}document.addEventListener('click',function(e){var b=e.target.closest('[data-sn-theme-toggle]');if(!b)return;var cur=document.documentElement.getAttribute('data-theme');var next=(cur==='fun-dark')?'fun-light':'fun-dark';document.documentElement.setAttribute('data-theme',next);try{localStorage.setItem('snap-theme',next)}catch(e){}syncTheme(next);});window.addEventListener('therapy:router:loaded',function(){var t=document.documentElement.getAttribute('data-theme')||'fun-light';syncTheme(t);});syncTheme(document.documentElement.getAttribute('data-theme')||'fun-light');})();</script>"""),
+        RawHtml("""<script>(function(){if(window.__piThemeWired)return;window.__piThemeWired=1;function syncTheme(t){document.querySelectorAll('.snap-notebook').forEach(function(n){n.setAttribute('data-theme',t)});}document.addEventListener('click',function(e){var b=e.target.closest('[data-sn-theme-toggle]');if(!b)return;var cur=document.documentElement.getAttribute('data-theme');var next=(cur==='fun-dark')?'fun-light':'fun-dark';document.documentElement.setAttribute('data-theme',next);try{localStorage.setItem('snap-theme',next)}catch(e){}syncTheme(next);});window.addEventListener('therapy:router:loaded',function(){var t=document.documentElement.getAttribute('data-theme')||'fun-light';syncTheme(t);});syncTheme(document.documentElement.getAttribute('data-theme')||'fun-light');document.addEventListener('click',function(e){var btn=e.target.closest('[data-sn-copy]');if(!btn)return;var wrap=btn.parentElement;var code=wrap&&wrap.querySelector('pre code');if(!code)return;var txt=code.textContent||'';if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(function(){btn.setAttribute('data-copied','');setTimeout(function(){btn.removeAttribute('data-copied');},1600);}).catch(function(){});}});})();</script>"""),
     )
 end

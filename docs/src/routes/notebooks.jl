@@ -47,11 +47,19 @@ import JSON
                 Strong("Note: "),
                 "Notebooks run real Julia code compiled by ",
                 A(:href => "https://github.com/GroupTherapyOrg/WasmTarget.jl", :target => "_blank", :rel => "noopener noreferrer", :class => "link link-primary", "WasmTarget.jl"),
-                " v0.7 (including ", Code(:class => "sn-mono text-xs", "LinearAlgebra"), ", ",
+                " (including ", Code(:class => "sn-mono text-xs", "LinearAlgebra"), ", ",
                 Code(:class => "sn-mono text-xs", "Statistics"), ", ",
                 Code(:class => "sn-mono text-xs", "Random"), ", and ",
                 A(:href => "https://github.com/GroupTherapyOrg/WasmMakie.jl", :target => "_blank", :rel => "noopener noreferrer", :class => "link link-primary", "WasmMakie"),
-                " figures). Featured Pluto originals are lightly adapted where needed while preserving the full math and visuals.")
+                " figures). Featured Pluto originals are lightly adapted where needed while preserving the full math and visuals."),
+            Div(:class => "sn-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 max-w-3xl",
+                Div(:class => "space-y-1",
+                    P(:class => "text-xs sn-mono uppercase tracking-wider text-primary", "Multi-Notebook Stress Test"),
+                    P(:class => "text-sm text-base-content/75 leading-relaxed",
+                        "See three live Pluto notebooks composed on a single Therapy page — each with its own scoped sticky ",
+                        Code(:class => "sn-mono text-xs", "PlutoUI.TableOfContents()"),
+                        " running alongside a page-level Therapy Table of Contents.")),
+                A(:href => "$(base)/composition/", :class => "btn btn-primary btn-sm shrink-0", "Open Composition Demo ->"))
         ),
         isempty(entries) ?
             P(:class => "text-base-content/50 italic",

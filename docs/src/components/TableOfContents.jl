@@ -204,7 +204,7 @@ function TableOfContents(sections::Vector{Tuple{String, String}})
 end
 
 function PageWithTOC(sections::Vector{Tuple{String, String}}, content)
-    Div(:class => "xl:grid xl:grid-cols-[minmax(0,1fr)_12.5rem] xl:gap-12",
+    Div(:class => "xl:grid xl:grid-cols-[minmax(0,1fr)_13rem] xl:gap-10",
         Div(:class => "min-w-0", content),
         TableOfContents(sections),
     )

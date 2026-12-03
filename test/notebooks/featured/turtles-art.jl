@@ -40,6 +40,9 @@ md"""
 This notebook recreates some famous works of art with simple turtle code — and every drawing is a [WasmMakie.jl](https://github.com/GroupTherapyOrg/WasmMakie.jl) figure, so the interactive ones recompute right in your browser via WebAssembly.
 """
 
+# ╔═╡ bcca5165-6b6d-5e43-a858-15d018554706
+TableOfContents()
+
 # ╔═╡ aa000001-7474-4c1e-9000-000000000001
 # A tiny turtle, drawn with WasmMakie — same API as PlutoTurtles.jl
 # (forward!/backward!/right!/left!/penup!/pendown!/color!), but every
@@ -391,9 +394,8 @@ PLUTO_PROJECT_TOML_CONTENTS = """
 PlutoUI = "7f904dfe-b85e-4ff6-b463-dae2292396a8"
 WasmMakie = "782397d3-b2e0-4093-86f4-3070b4a5c6bd"
 
-
 [compat]
-PlutoUI = "~0.7.83"
+PlutoUI = "~0.7.84"
 WasmMakie = "0.2"
 """
 
@@ -403,7 +405,7 @@ PLUTO_MANIFEST_TOML_CONTENTS = """
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "dae1977a33fb7f6d7eaebd35a35d4839eb384b01"
+project_hash = "aac0d40fa64109c267bf5a0444dcfc57e4f1a061"
 
 [[deps.AbstractPlutoDingetjes]]
 git-tree-sha1 = "e71ee7b4aa06b045259a7d6101e1cb45ad140bce"
@@ -664,6 +666,7 @@ version = "1.64.0+1"
 
 # ╔═╡ Cell order:
 # ╟─86e25a9c-b877-45cb-8a57-4643dd1fc266
+# ╟─bcca5165-6b6d-5e43-a858-15d018554706
 # ╠═1ff23021-4eb3-458d-a07e-0c5083eb4c4f
 # ╟─aa000001-7474-4c1e-9000-000000000001
 # ╟─0d7fb9e7-3437-4ff9-9de6-1f3f8a93dfff
