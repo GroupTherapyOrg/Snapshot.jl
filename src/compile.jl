@@ -1,21 +1,21 @@
-# islands/compile.jl — M2: ExtractedGroup → WasmGC island module + assets
+# compile.jl — ExtractedGroup -> WasmGC island module + assets
 #
-# Stateless model (per M0): one wasm export per dependent cell,
+# Uses the isolated WasmTarget v0.7+ compiler adapter (`wasm_backend.jl`) and
+# cursor-tape value bridge (`bridge.jl`):
 #
-#     cellbody_<id>(bond₁, bond₂, …) -> String
-#
-# recomputed per staterequest — mirroring the slider-server protocol's own
-# statelessness. Strings cross to JS via the `_str_len`/`_str_byte` accessor
-# pattern (Therapy.jl), so no js-string builtins are required.
-#
-# Compilation is all-or-nothing per group: a partial island would repaint
-# some cells and leave others stale. Any cell failing WasmTarget's strict
-# compile (or the Node initial-body verification) degrades the whole group —
-# with reasons — so M4's judgement can route it to precompute/live fallback.
+#   - Every dependent cell in the group is exported as a standard Julia
+#     `Base.@ccallable "cellbody_<id>"` function with uniform signature `() -> Int64`.
+#   - Bond inputs cross JS -> Wasm via `"snapshot_io"` host imports (`in_i64`,
+#     `in_str`, `in_len`), decoded in pure Julia inside the island.
+#   - Cell outputs cross Wasm -> JS natively via `"snapshot_io"` (`out_str` backed
+#     by `WasmTarget.to_js_string`, or `out_i64`/`out_str`/`out_len` for Pluto
+#     tree values) or `"canvas2d"` for WasmMakie figures and image matrices.
+#   - Compilation is per-cell: each cell is probe-compiled individually and
+#     verified under the bundled Node 24 runtime; surviving cells are assembled
+#     in ONE canonical `compile_wasm_entry` call.
 
-import WasmTarget
 import JSON
-
+import Dates
 
 Base.@kwdef struct CompiledIsland
     bond_names::Vector{Symbol}
@@ -29,76 +29,89 @@ Base.@kwdef struct CompiledIsland
     # in the export — the shim decorates exactly these with warnings
     cell_failures::Vector{NamedTuple{(:cell_id, :reasons, :diag),Tuple{String,Vector{String},Any}}} =
         NamedTuple{(:cell_id, :reasons, :diag),Tuple{String,Vector{String},Any}}[]
-    # WasmTarget.Bridge arg descriptors, one per bond (manifest + verify/oracle)
+    # Bridge arg descriptors, one per bond (manifest + verify/oracle)
     arg_descs::Vector{Any} = Any[]
-    # per-bond raw⇒transformed tables (see ExtractedGroup.transforms)
+    # per-bond raw=>transformed tables (see ExtractedGroup.transforms)
     transforms::Vector{Any} = Any[]
-    # E-004: canvas cells (WasmMakie figures) — the provider glue + font
-    # payload the shim embeds; sourced from the NOTEBOOK's own WasmMakie
+    # Canvas cells (WasmMakie figures or image matrices) — the provider glue +
+    # font payload the shim embeds; sourced from the NOTEBOOK's own WasmMakie
     # (Snapshot has no WasmMakie dependency)
     canvas_glue::Union{String,Nothing} = nothing
     canvas_fonts::Union{String,Nothing} = nothing
+    # Target platform & compiler metadata written into islands.json v2
+    target_meta::WasmTargetMeta = WasmTargetMeta()
 end
-
-import WasmTarget.Bridge
-
-"""Build the declared host-import surface shared by canvas admission and assembly."""
-function _canvas_import_surface(canvas_wm)
-    cmod = WasmTarget.WasmModule()
-    WasmTarget.add_import!(cmod, "Math", "pow",
-        WasmTarget.NumType[WasmTarget.F64, WasmTarget.F64],
-        WasmTarget.NumType[WasmTarget.F64])
-    import_stubs = Any[]
-    specs = canvas_wm === :island_img ? IMG_IMPORT_SPECS :
-            Base.invokelatest(getfield(canvas_wm, :import_specs))
-    for sp in specs
-        params = WasmTarget.NumType[q === :F64 ? WasmTarget.F64 : WasmTarget.I64 for q in sp.params]
-        ret = WasmTarget.NumType[sp.ret === :F64 ? WasmTarget.F64 : WasmTarget.I64]
-        idx = WasmTarget.add_import!(cmod, sp.mod, sp.name, params, ret)
-        push!(import_stubs, (sp.func, sp.name, Tuple(sp.arg_types), idx, sp.return_type))
-    end
-    return cmod, import_stubs
-end
-import Dates
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Group → wasm bytes
+# Wrapper codegen (cursor-tape ABI over "snapshot_io")
 # ─────────────────────────────────────────────────────────────────────────────
 
-# ── structured wasm-failure diagnostics (the WasmTarget ≥0.4.2 ledger) ──────
-# Pluto embeds cell UUIDs in source paths ("…/notebook.jl#==#<uuid>"), so a
-# WasmDiagnostic's julia_loc can name the EXACT offending cell — even when the
-# failure sits in a helper defined cells away from the bound output.
-_loc_cell_uuid(loc) = begin
-    m = loc isa AbstractString ? match(r"#==#([0-9a-fA-F-]{36})", loc) : nothing
-    m === nothing ? nothing : lowercase(m.captures[1])
-end
-
-_diag_entry(d) = Dict{String,Any}(
-    "kind" => String(d.kind), "func" => d.func_name,
-    "construct" => d.construct, "loc" => d.julia_loc,
-    "cell" => _loc_cell_uuid(d.julia_loc))
-
-"""
-    _wasm_failure_diag(e) -> Union{Dict,Nothing}
-
-Serialize a WasmTarget failure into the structured record the export report and
-the shim's diagnostic card consume. Feature-detects the `err.all` ledger
-(WasmTarget ≥0.4.2) so older WasmTargets degrade to the single diagnostic.
-"""
-function _wasm_failure_diag(e)
-    if e isa WasmTarget.WasmCompileError
-        out = _diag_entry(e.diag)
-        if hasproperty(e, :all)
-            out["ledger"] = [_diag_entry(d) for d in e.all]
-        end
-        return out
-    elseif e isa WasmTarget.WasmValidationError
-        return Dict{String,Any}("kind" => "validation", "func" => nothing,
-                                "construct" => e.msg, "loc" => nothing, "cell" => nothing)
+function _cell_wrapper_body(
+    f,
+    arg_types::Vector{DataType},
+    kind::Symbol,
+    ret_type::Union{Nothing,DataType},
+)
+    bond_syms = [Symbol("_snap_b_", j) for j in eachindex(arg_types)]
+    stmts = Any[]
+    for (j, T) in enumerate(arg_types)
+        push!(stmts, :(local $(bond_syms[j]) = $(emit_bridge_decode_expr(T))))
     end
-    return nothing
+    res_sym = gensym(:res)
+    push!(stmts, :(local $res_sym = $(f)($(bond_syms...))))
+    if kind === :string
+        push!(stmts, :($(_snap_out_str)($(WasmTarget.to_js_string)(String($res_sym)))))
+    elseif kind === :tree
+        rt = ret_type::DataType
+        push!(stmts, emit_bridge_encode_expr(rt, res_sym))
+    elseif kind === :canvas
+        # Canvas render function already drew through "canvas2d" host imports
+        push!(stmts, :(Base.donotdelete($res_sym)))
+    else
+        error("unknown cell wrapper kind: $(kind)")
+    end
+    push!(stmts, :(return Int64(0)))
+    return Expr(:block, stmts...)
 end
+
+function _define_probe_fn(
+    sandbox::Module,
+    idx::Int,
+    f,
+    arg_types::Vector{DataType},
+    kind::Symbol,
+    ret_type::Union{Nothing,DataType},
+)
+    fname = Symbol("_snap_probe_", idx)
+    body = _cell_wrapper_body(f, arg_types, kind, ret_type)
+    ex = :(function $fname()::Int64
+        $body
+    end)
+    return Core.eval(sandbox, ex)
+end
+
+function _define_ccallable_cell(
+    sandbox::Module,
+    idx::Int,
+    export_name::String,
+    f,
+    arg_types::Vector{DataType},
+    kind::Symbol,
+    ret_type::Union{Nothing,DataType},
+)
+    fname = Symbol("_snap_cell_", idx)
+    body = _cell_wrapper_body(f, arg_types, kind, ret_type)
+    ex = :(Base.@ccallable $export_name function $fname()::Int64
+        @noinline
+        $body
+    end)
+    Core.eval(sandbox, ex)
+    return fname
+end
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Group -> wasm bytes
+# ─────────────────────────────────────────────────────────────────────────────
 
 """
     compile_group(g; initial_bodies=nothing, verify_node=true, optimize=false)
@@ -132,201 +145,190 @@ function compile_group(
 
     g.ok || return fail("extraction not ok", g.reasons...)
 
+    # Validate optimize setting up front before doing compiler work.
+    normalize_opt_level(optimize)
+
     # Let notebook imports resolve without replacing Snapshot's active project.
-    # Re-activating the embedded Pluto environment makes Julia 1.12 lose the
-    # already-loaded WasmTarget parent while loading stdlib-triggered extensions
-    # (notably WasmTargetStatisticsExt). LOAD_PATH composes the two environments:
-    # notebook packages first, Snapshot/compiler dependencies immediately after.
+    # LOAD_PATH composes the two environments: notebook packages first,
+    # Snapshot/compiler dependencies immediately after.
     prev_load_path = copy(LOAD_PATH)
     env_dir !== nothing && pushfirst!(LOAD_PATH, env_dir)
     try
-    all(Bridge.args_supported, g.arg_types) ||
-        return fail("bond arg types $(g.arg_types) outside the bridge universe")
+        all(bridge_type_supported, g.arg_types) ||
+            return fail("bond arg types $(g.arg_types) outside the bridge universe")
 
-    # bridge marshalling: one arg descriptor per bond, plus the constructor
-    # closure (ctors, vector new/set pairs) compiled into the module
-    arg_descs = Any[]
-    bridge_accs = Any[]
-    bridge_names = Set{String}()
-    for T in g.arg_types
-        d, baccs = Bridge.arg_descriptor(T)
-        push!(arg_descs, d)
-        for (bf, bat, bnm) in baccs
-            Bridge._acc!(bridge_accs, bridge_names, bnm, bf, bat)
-        end
-    end
-
-    # Sandbox module: preamble (structs/imports) at top level — group-level gate
-    sandbox = Module(gensym(:SnapshotCompile))
-    try
-        # Pluto injects these into every notebook module implicitly
-        Core.eval(sandbox, :(using Markdown))
-        Core.eval(sandbox, :(using InteractiveUtils))
-        for pre in g.preamble
-            Core.eval(sandbox, pre)
-        end
-    catch e
-        return fail("preamble eval failed: $(sprint(showerror, e)[1:min(end, 300)])")
-    end
-
-    # Per-cell: eval + probe-compile individually; survivors enter the module
-    arg_tuple = Tuple(g.arg_types)
-    survivors = Tuple{Function,CellPlan,Any,Any}[]
-    for p in g.cell_plans
-        if !p.ok
-            cellfail!(p.cell_id, p.reasons...)
-            continue
-        end
-        f = try
-            Core.eval(sandbox, p.fn_expr)
-        catch e
-            cellfail!(p.cell_id, "sandbox eval failed: $(sprint(showerror, e)[1:min(end, 200)])")
-            continue
+        arg_descs = Any[]
+        for T in g.arg_types
+            d = bridge_descriptor(T)
+            d === nothing && return fail("bond arg type $(T) has no bridge descriptor")
+            push!(arg_descs, d)
         end
 
-        # E-004: a cell whose VALUE is a WasmMakie.Figure becomes a "canvas"
-        # cell — detected by TYPE NAME on the raw (un-_html_body-wrapped)
-        # value fn, so Snapshot needs no WasmMakie dependency; the
-        # compiled fn renders through the canvas2d import surface and the
-        # shim provides the canvas. This must run BEFORE the generic probe:
-        # the html wrapper on a Figure infers to the `_html_body(v)=error`
-        # fallback (Union{}) and would probe-fail.
-        canvas_desc = nothing
-        if p.body_kind === :string && p.mime == "text/html"
-            cv = _canvas_probe_fn(sandbox, p, g.initial_values, arg_tuple)
-            if cv !== nothing
-                f = cv.render_fn
-                canvas_desc = (w=cv.w, h=cv.h, wm=cv.wm)
-            end
-        elseif p.body_kind === :string && p.mime == "image/png"
-            # C-P1: matrix-of-color cells render through the island_img surface
-            iv = _image_probe_fn(sandbox, p, g.initial_values, arg_tuple)
-            if iv !== nothing
-                f = iv.render_fn
-                canvas_desc = (w=iv.w, h=iv.h, wm=:island_img)
-            end
-        end
-
+        # Sandbox module: preamble (structs/imports) at top level — group-level gate
+        sandbox = Module(gensym(:SnapshotCompile))
         try
-            if canvas_desc === nothing
-                # `f` and its imported globals were defined moments ago by
-                # `Core.eval`. Julia 1.12 gives global bindings world ages too,
-                # so entering the compiler through an ordinary (older-world)
-                # call can make a perfectly valid `sandbox.Figure` look
-                # undefined. Cross the dynamic-code boundary explicitly.
-                Base.invokelatest(WasmTarget.compile, f, arg_tuple)
-            else
-                # Canvas providers are declared host imports. Admission must use
-                # the same imported closed world as final assembly.
-                probe_module, probe_stubs = _canvas_import_surface(canvas_desc.wm)
-                Base.invokelatest(WasmTarget.compile_multi,
-                    [(f, arg_tuple, p.export_name)];
-                    existing_module=probe_module, import_stubs=probe_stubs)
+            # Pluto injects these into every notebook module implicitly
+            Core.eval(sandbox, :(using Markdown))
+            Core.eval(sandbox, :(using InteractiveUtils))
+            for pre in g.preamble
+                Core.eval(sandbox, pre)
             end
         catch e
-            cellfail!(p.cell_id,
-                # validation errors carry a disassembly context — keep enough of it
-                "$(canvas_desc === nothing ? "WasmTarget" : "canvas render") compile failed: $(sprint(showerror, e)[1:min(end, 1200)])";
-                diag=_wasm_failure_diag(e))
-            continue
+            return fail("preamble eval failed: $(sprint(showerror, e)[1:min(end, 300)])")
         end
-        tree_desc = nothing
-        if p.body_kind === :tree
-            rt = try
-                only(Base.return_types(f, arg_tuple))
-            catch
-                Any
-            end
-            tree_desc = _tree_descriptor(rt)
-            if tree_desc isa String
-                cellfail!(p.cell_id, "tree body: $(tree_desc)")
+
+        # Per-cell: eval + probe-compile individually; survivors enter final assembly
+        arg_tuple = Tuple(g.arg_types)
+        survivors = Any[]
+        for (idx, p) in enumerate(g.cell_plans)
+            if !p.ok
+                cellfail!(p.cell_id, p.reasons...)
                 continue
             end
-        end
-        push!(survivors, (f, p, tree_desc, canvas_desc))
-    end
-    isempty(survivors) && return fail("no cells compiled")
+            f = try
+                Core.eval(sandbox, p.fn_expr)
+            catch e
+                cellfail!(p.cell_id, "sandbox eval failed: $(sprint(showerror, e)[1:min(end, 200)])")
+                continue
+            end
 
-    entries = Vector{Any}()
-    tree_acc_names = Set{String}()
-    tree_accs = Any[]
-    for (f, p, tree_desc, _) in survivors
-        push!(entries, (f, arg_tuple, p.export_name))
-        if tree_desc !== nothing
-            # read-side accessors so the walker can take the value apart
-            for (af, aat, anm) in tree_desc.accs
-                Bridge._acc!(tree_accs, tree_acc_names, anm, af, aat)
+            # Canvas cells: WasmMakie.Figure or image/png matrix-of-color
+            canvas_desc = nothing
+            if p.body_kind === :string && p.mime == "text/html"
+                cv = _canvas_probe_fn(sandbox, p, g.initial_values, arg_tuple)
+                if cv !== nothing
+                    f = cv.render_fn
+                    canvas_desc = (w=cv.w, h=cv.h, wm=cv.wm)
+                end
+            elseif p.body_kind === :string && p.mime == "image/png"
+                iv = _image_probe_fn(sandbox, p, g.initial_values, arg_tuple)
+                if iv !== nothing
+                    f = iv.render_fn
+                    canvas_desc = (w=iv.w, h=iv.h, wm=:island_img)
+                end
+            end
+
+            kind = canvas_desc !== nothing ? :canvas :
+                   (p.body_kind === :tree ? :tree : :string)
+
+            tree_desc = nothing
+            tree_rt = nothing
+            if kind === :tree
+                rt = try
+                    only(Base.invokelatest(Base.return_types, f, arg_tuple))
+                catch
+                    Any
+                end
+                tree_desc = _tree_descriptor(rt)
+                if tree_desc isa String
+                    cellfail!(p.cell_id, "tree body: $(tree_desc)")
+                    continue
+                end
+                tree_rt = rt
+            end
+
+            probe_mods = kind === :canvas ? String[SNAPSHOT_IO_MODULE, "canvas2d"] :
+                                            String[SNAPSHOT_IO_MODULE]
+            try
+                probe_fn = _define_probe_fn(sandbox, idx, f, g.arg_types, kind, tree_rt)
+                compile_wasm_entry(
+                    probe_fn,
+                    ();
+                    optimize=false,
+                    host_modules=probe_mods,
+                    world=Base.get_world_counter(),
+                )
+            catch e
+                cellfail!(p.cell_id,
+                    "$(kind === :canvas ? "canvas render" : "WasmTarget") compile failed: $(sprint(showerror, e)[1:min(end, 1200)])";
+                    diag=classify_compiler_error(e))
+                continue
+            end
+            push!(survivors, (f, p, kind, tree_desc, tree_rt, canvas_desc))
+        end
+        isempty(survivors) && return fail("no cells compiled")
+
+        # Final single-module assembly via standard Base.@ccallable exports + one
+        # canonical `compile_wasm_entry` call.
+        canvas_wm = nothing
+        for (_, _, _, _, _, cd) in survivors
+            cd !== nothing && (canvas_wm = cd.wm; break)
+        end
+        host_mods = canvas_wm !== nothing ? String[SNAPSHOT_IO_MODULE, "canvas2d"] :
+                                            String[SNAPSHOT_IO_MODULE]
+
+        bytes = try
+            cell_fnames = Symbol[]
+            for (k, (f, p, kind, _, tree_rt, _)) in enumerate(survivors)
+                fn_sym = _define_ccallable_cell(
+                    sandbox, k, p.export_name, f, g.arg_types, kind, tree_rt,
+                )
+                push!(cell_fnames, fn_sym)
+            end
+            Core.eval(sandbox, :(const _SNAP_KEEP = Ref(false)))
+            call_stmts = [:(local _r = $fn(); _acc += _r) for fn in cell_fnames]
+            init_fn = Core.eval(sandbox, :(function _snap_init()::Int64
+                if _SNAP_KEEP[]
+                    local _acc = Int64(0)
+                    $(call_stmts...)
+                    return _acc
+                end
+                return Int64(0)
+            end))
+            compile_wasm_entry(
+                init_fn,
+                ();
+                optimize=optimize,
+                host_modules=host_mods,
+                world=Base.get_world_counter(),
+            )
+        catch e
+            return fail("module assembly failed: $(sprint(showerror, e)[1:min(end, 400)])")
+        end
+
+        target_meta = WasmTargetMeta(; host_modules=host_mods)
+
+        island = CompiledIsland(;
+            bond_names=g.bond_names, arg_types=g.arg_types, initial_values=g.initial_values,
+            bytes,
+            cells=[(cell_id=string(p.cell_id), export_name=p.export_name,
+                    kind=String(kind),
+                    desc=cd !== nothing ? Dict("w" => cd.w, "h" => cd.h) :
+                         (td === nothing ? nothing : td))
+                   for (_, p, kind, td, _, cd) in survivors],
+            ok=true, cell_failures=failures, arg_descs,
+            transforms=isempty(g.transforms) ? Any[nothing for _ in g.bond_names] : g.transforms,
+            canvas_glue=canvas_wm === nothing ? nothing :
+                canvas_wm === :island_img ? IMG_GLUE_JS :
+                String(Base.invokelatest(getfield(canvas_wm, :js_glue))),
+            canvas_fonts=canvas_wm === nothing ? nothing :
+                canvas_wm === :island_img ? "[]" :
+                String(Base.invokelatest(getfield(canvas_wm, :font_faces_json))),
+            target_meta=target_meta)
+
+        if verify_node && initial_bodies !== nothing
+            result = _verify_initial_bodies(island, initial_bodies)
+            result isa String && return fail("Node verification failed globally: $result")
+            if !isempty(result)
+                island = exclude_cells(island, result)
+                if isempty(island.cells)
+                    return CompiledIsland(;
+                        bond_names=g.bond_names, arg_types=g.arg_types,
+                        initial_values=g.initial_values, bytes=UInt8[], cells=[],
+                        ok=false, reasons=["no cells survived initial-body verification"],
+                        cell_failures=island.cell_failures)
+                end
             end
         end
-    end
-    append!(entries, tree_accs)
-    # String→JS accessors. Closure form on purpose: the typed-declaration form
-    # trips WasmTarget's sequential-compile state pollution gap when compiled
-    # after string-concat functions (see WASM_FINDINGS.md).
-    push!(entries, ((s::String) -> Int64(ncodeunits(s)), (String,), "_str_len"))
-    push!(entries, ((s::String, i::Int64) -> Int64(codeunit(s, i)), (String, Int64), "_str_byte"))
-    append!(entries, bridge_accs)
 
-    canvas_wm = nothing
-    for (_, _, _, cd) in survivors
-        cd !== nothing && (canvas_wm = cd.wm; break)
-    end
-    bytes = try
-        existing_module = nothing
-        import_stubs = Any[]
-        if canvas_wm !== nothing
-            # E-004: canvas cells need the canvas2d import surface — the
-            # compile_with_canvas pattern over the NOTEBOOK's WasmMakie. The
-            # imports are inputs to the same canonical compile_multi path used
-            # by every other island; serialization, optimization, and validation
-            # must never fork here.
-            existing_module, import_stubs = _canvas_import_surface(canvas_wm)
-        end
-        Base.invokelatest(WasmTarget.compile_multi, entries;
-            optimize, existing_module, import_stubs)
-    catch e
-        return fail("module assembly (compile_multi) failed: $(sprint(showerror, e)[1:min(end, 300)])")
-    end
-
-    island = CompiledIsland(;
-        bond_names=g.bond_names, arg_types=g.arg_types, initial_values=g.initial_values,
-        bytes,
-        cells=[(cell_id=string(p.cell_id), export_name=p.export_name,
-                kind=cd !== nothing ? "canvas" : (p.body_kind === :tree ? "tree" : "string"),
-                desc=cd !== nothing ? Dict("w" => cd.w, "h" => cd.h) :
-                     (td === nothing ? nothing : td.desc)) for (_, p, td, cd) in survivors],
-        ok=true, cell_failures=failures, arg_descs,
-        transforms=isempty(g.transforms) ? Any[nothing for _ in g.bond_names] : g.transforms,
-        canvas_glue=canvas_wm === nothing ? nothing :
-            canvas_wm === :island_img ? IMG_GLUE_JS :
-            String(Base.invokelatest(getfield(canvas_wm, :js_glue))),
-        canvas_fonts=canvas_wm === nothing ? nothing :
-            canvas_wm === :island_img ? "[]" :
-            String(Base.invokelatest(getfield(canvas_wm, :font_faces_json))))
-
-    if verify_node && initial_bodies !== nothing
-        result = _verify_initial_bodies(island, initial_bodies)
-        result isa String && return fail("Node verification failed globally: $result")
-        if !isempty(result)
-            island = exclude_cells(island, result)
-            if isempty(island.cells)
-                return CompiledIsland(;
-                    bond_names=g.bond_names, arg_types=g.arg_types,
-                    initial_values=g.initial_values, bytes=UInt8[], cells=[],
-                    ok=false, reasons=["no cells survived initial-body verification"],
-                    cell_failures=island.cell_failures)
-            end
-        end
-    end
-
-    island
+        island
     finally
         empty!(LOAD_PATH)
         append!(LOAD_PATH, prev_load_path)
     end
 end
 
-"Drop cells (id ⇒ reason) from an island, recording them as failures."
+"Drop cells (id => reason) from an island, recording them as failures."
 function exclude_cells(island::CompiledIsland, failed::Dict{String,String})::CompiledIsland
     CompiledIsland(;
         bond_names=island.bond_names, arg_types=island.arg_types,
@@ -335,7 +337,9 @@ function exclude_cells(island::CompiledIsland, failed::Dict{String,String})::Com
         ok=island.ok, reasons=island.reasons,
         cell_failures=vcat(island.cell_failures,
             [(cell_id=id, reasons=[r], diag=nothing) for (id, r) in failed]),
-        arg_descs=island.arg_descs, transforms=island.transforms)
+        arg_descs=island.arg_descs, transforms=island.transforms,
+        canvas_glue=island.canvas_glue, canvas_fonts=island.canvas_fonts,
+        target_meta=island.target_meta)
 end
 
 "Compile every group; returns (islands, degraded) — degraded carry reasons."
@@ -350,13 +354,13 @@ end
 
 """
 Probe a text/html cell plan for a WasmMakie Figure value. The plan's fn is
-`(bonds…) -> _html_body(val)`; rebuild it WITHOUT the wrapper, check the raw
+`(bonds...) -> _html_body(val)`; rebuild it WITHOUT the wrapper, check the raw
 return type by NAME (`Figure` from a module named `WasmMakie` — duck-typed,
 zero dependency), and on a hit build the render wrapper
 
-    (bonds…) -> (WasmMakie.render!(fig, WasmCtx()); Int64(0))
+    (bonds...) -> (WasmMakie.render!(fig, WasmCtx()); Int64(0))
 
-whose canvas2d import calls the shim satisfies against a live canvas.
+whose canvas2d ccall imports the shim satisfies against a live canvas.
 Returns `(; render_fn, wm, w, h)` or `nothing` (not a figure cell).
 """
 function _canvas_probe_fn(sandbox::Module, p::CellPlan, initial_values, arg_tuple)
@@ -382,15 +386,10 @@ function _canvas_probe_fn(sandbox::Module, p::CellPlan, initial_values, arg_tupl
         return nothing
     end
     rt = try
-        only(Base.return_types(vf, arg_tuple))
+        only(Base.invokelatest(Base.return_types, vf, arg_tuple))
     catch
         Any
     end
-    # C-P11: inference goes abstract for branchy cells (ternaries over package
-    # calls etc.) and the probe used to miss real Figures — falling through to
-    # the string body whose _html_body(::Figure) fallback is a designed trap.
-    # The RUNTIME value at the initial bond values is the truth (we need it
-    # for the canvas dims anyway).
     fig0 = try
         Base.invokelatest(vf, initial_values...)
     catch e
@@ -425,7 +424,7 @@ function _canvas_probe_fn(sandbox::Module, p::CellPlan, initial_values, arg_tupl
 end
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Tree (vector) bodies — bridge read-side
+# Tree (vector / tuple / namedtuple) bodies — bridge read-side
 # ─────────────────────────────────────────────────────────────────────────────
 
 # runtime read — a precompile-baked const would go stale when the asset changes
@@ -433,19 +432,18 @@ TREE_BODY_JS() = read(joinpath(@__DIR__, "..", "assets", "tree_body.js"), String
 
 """
 Read descriptor for a tree-rendered cell value, decorated with the prefix
-metadata the body renderer needs. Returns `(; desc, accs)` or a String reason.
-v1 shape: `Vector` (nested) with Int/Bool/Float64/Char/String leaves.
+metadata the body renderer needs. Returns a `Dict{String,Any}` descriptor or
+a `String` reason.
 """
 function _tree_descriptor(rt)
     rt isa DataType && isconcretetype(rt) &&
         (rt <: Vector || rt <: Tuple || rt <: NamedTuple) ||
         return "unsupported value type $(rt) (tree bodies: Vector/Tuple/NamedTuple)"
-    dp = Bridge.descriptor(rt)
-    dp === nothing && return "type $(rt) outside the bridge universe"
-    desc = deepcopy(dp[1])
+    desc = bridge_descriptor(rt)
+    desc === nothing && return "type $(rt) outside the bridge universe"
     ok = _tree_meta!(desc, rt)
     ok === nothing || return ok
-    (; desc, accs=dp[2])
+    return desc
 end
 
 function _tree_meta!(d, T)
@@ -494,59 +492,59 @@ end
 _dget(d::AbstractDict, k::String) = haskey(d, k) ? d[k] : d[Symbol(k)]
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Node verification (mini-oracle at initial values; M4 samples the domain)
+# Node verification (mini-oracle at initial values; oracle.jl samples the domain)
 # ─────────────────────────────────────────────────────────────────────────────
-
 
 """
 Per-cell Node verification. Returns a `String` on GLOBAL failure (module
-won't instantiate etc.), else `Dict{String,String}` of failing cell ids ⇒
+won't instantiate etc.), else `Dict{String,String}` of failing cell ids =>
 reason (empty = all good). Each export call is individually try/caught so
 one trapping cell doesn't poison the others.
 """
 function _verify_initial_bodies(island::CompiledIsland, initial_bodies::Dict{String,Any})
-    # initial bond values cross via the bridge: tagged trees + in-module ctors
-    atrees = [Bridge.value_to_tree(island.arg_descs[j], island.initial_values[j])
+    atrees = [bridge_value_to_tree(island.arg_descs[j], island.initial_values[j])
               for j in eachindex(island.arg_descs)]
     cdescs = Dict(c.cell_id => c.desc for c in island.cells if c.kind == "tree")
-    # canvas cells have no body string to verify (export draws via canvas2d
-    # imports and returns 0) — the E-004 command-stream oracle judges them
     verifiable = [c for c in island.cells if c.kind != "canvas"]
     calls = join([c.kind == "tree" ?
-        """  try { out[$(repr(c.cell_id))] = {ok: true, body: pluto_tree_body(cdescs[$(repr(c.cell_id))], walk(cdescs[$(repr(c.cell_id))], ex.$(c.export_name)(...args)))}; }
-      catch (e) { out[$(repr(c.cell_id))] = {ok: false, err: String(e && e.message || e)}; }""" :
-        """  try { out[$(repr(c.cell_id))] = {ok: true, body: readStr(ex.$(c.export_name)(...args))}; }
-      catch (e) { out[$(repr(c.cell_id))] = {ok: false, err: String(e && e.message || e)}; }"""
+        """  try {
+    loadArgs();
+    ex.$(c.export_name)();
+    out[$(repr(c.cell_id))] = {ok: true, body: pluto_tree_body(cdescs[$(repr(c.cell_id))], tape.readTree(cdescs[$(repr(c.cell_id))]))};
+  } catch (e) { out[$(repr(c.cell_id))] = {ok: false, err: String(e && e.message || e)}; }""" :
+        """  try {
+    loadArgs();
+    ex.$(c.export_name)();
+    out[$(repr(c.cell_id))] = {ok: true, body: tape.readString()};
+  } catch (e) { out[$(repr(c.cell_id))] = {ok: false, err: String(e && e.message || e)}; }"""
                   for c in verifiable], "\n")
     script = """
     const fs = require('fs');
     const bytes = fs.readFileSync(process.argv[2]);
+    $(BRIDGE_TAPE_JS)
     (async () => {
-      // builtins: WasmTarget emits wasm:js-string imports for string production.
       const mod = await WebAssembly.compile(bytes, { builtins: ['js-string'] });
+      const tape = createSnapshotTape();
       const imports = {};
       for (const imp of WebAssembly.Module.imports(mod)) {
-        if (imp.module === 'wasm:js-string') continue;   // provided by builtins
-        // Stub returns `false`, not 0: a wasm import declared to return i64 needs a
-        // BigInt/Boolean/String at the boundary (ToBigInt(Number) throws "Cannot convert
-        // 0 to a BigInt"). `false` satisfies BOTH i64 (→0n) and numeric (→0) result types,
-        // so canvas/plot cells with an i64-returning helper import no longer trap here.
-        (imports[imp.module] ||= {})[imp.name] = imp.module === 'Math' ? Math[imp.name] : (() => false);
+        if (imp.module === 'wasm:js-string') continue;
+        if (imp.module === '$(SNAPSHOT_IO_MODULE)') {
+          (imports[imp.module] ||= {})[imp.name] = tape.imports[imp.name];
+        } else if (imp.module === 'Math') {
+          (imports[imp.module] ||= {})[imp.name] = Math[imp.name];
+        } else {
+          (imports[imp.module] ||= {})[imp.name] = (() => false);
+        }
       }
       const ex = (await WebAssembly.instantiate(mod, imports)).exports;
-      const readStr = (ref) => {
-        const len = Number(ex._str_len(ref));
-        const b = new Uint8Array(len);
-        for (let i = 1; i <= len; i++) b[i-1] = Number(ex._str_byte(ref, BigInt(i)));
-        return new TextDecoder().decode(b);
-      };
       const adescs = $(JSON.json(island.arg_descs));
       const atrees = $(JSON.json(atrees));
       const cdescs = $(JSON.json(cdescs));
-      $(Bridge.BUILD_JS)
-      $(Bridge.WALK_JS)
       $(TREE_BODY_JS())
-      const args = atrees.map((t, j) => build(adescs[j], t));
+      const loadArgs = () => {
+        tape.reset();
+        for (let j = 0; j < adescs.length; j++) tape.pushTree(adescs[j], atrees[j]);
+      };
       const out = {};
     $(calls)
       console.log(JSON.stringify(out));
@@ -558,11 +556,6 @@ function _verify_initial_bodies(island::CompiledIsland, initial_bodies::Dict{Str
         write(wasm_path, island.bytes)
         write(js_path, script)
         out = IOBuffer(); errio = IOBuffer()
-        # Verification is part of Snapshot's compiler pipeline, so it must not
-        # inherit an arbitrary `node` from the user's PATH. In particular,
-        # Node 20 rejects WasmGC modules and used to turn otherwise-valid
-        # islands into static fallbacks. NodeJS_24_jll gives every supported
-        # platform the same WasmGC-capable verifier runtime.
         node = _verifier_node()
         ok = success(pipeline(`$node $js_path $wasm_path`; stdout=out, stderr=errio))
         ok || return "node failed: $(String(take!(errio))[1:min(end, 300)])"
@@ -584,7 +577,7 @@ function _verify_initial_bodies(island::CompiledIsland, initial_bodies::Dict{Str
 end
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Asset writing (what the M3 export step ships)
+# Asset writing (what the export step ships)
 # ─────────────────────────────────────────────────────────────────────────────
 
 # JSON-able raw form of an initial bond value — the shim feeds it through the
@@ -595,6 +588,11 @@ _initial_json(v::AbstractFloat) = isfinite(Float64(v)) ? Float64(v) : string(Flo
 _initial_json(v::Char) = string(v)
 _initial_json(v::String) = v
 _initial_json(v::Union{Tuple,AbstractVector}) = Any[_initial_json(x) for x in v]
+_initial_json(v::AbstractMatrix) = Dict{String,Any}(
+    "r" => size(v, 1),
+    "c" => size(v, 2),
+    "a" => Any[_initial_json(v[i, j]) for i in 1:size(v, 1) for j in 1:size(v, 2)],
+)
 _initial_json(v) = isstructtype(typeof(v)) ?
     Dict(string(fieldname(typeof(v), i)) => _initial_json(getfield(v, i))
          for i in 1:fieldcount(typeof(v))) : string(v)
@@ -602,7 +600,7 @@ _initial_json(v) = isstructtype(typeof(v)) ?
 """
     write_island_assets(dir, islands; bond_graph=nothing) -> manifest_path
 
-Write `group_<k>.wasm` + `islands.json` + `shim.js` into `dir` (the
+Write `group_<k>.wasm` + `islands.json` (ABI v2) + `shim.js` into `dir` (the
 `<notebook>.islands/` directory next to the exported HTML). `bond_graph` is
 the FULL bondconnections graph (island + fallback groups) — the shim serves
 it so fallback bonds still reach their precompute files / live server.
@@ -612,21 +610,13 @@ function write_island_assets(
     islands::Vector{CompiledIsland};
     bond_graph::Union{Nothing,Dict{String,Vector{String}}}=nothing,
     fallback_warnings::Bool=true,
-    # Privacy-safe runtime index used to disable fully-static controls even
-    # when a publisher intentionally omits the detailed report.json.
     fallback_groups::Vector=Any[],
-    # Font dedup: the WasmMakie font atlas (~1.9 MB) is byte-identical in every
-    # notebook. When `shared_fonts_path` is given, write the atlas ONCE there and
-    # have each island fetch it by URL instead of inlining it per-notebook — a big
-    # size win for multi-notebook collections. nothing ⇒ inline as before.
     shared_fonts_path::Union{Nothing,AbstractString}=nothing,
 )
     mkpath(dir)
     manifest = Dict(
-        "version" => 1,
-        # decorate non-island bond cells with not-interactive admonitions?
-        # (exports with a live/precompute backend set this false — those
-        # groups ARE interactive, just not via wasm)
+        "version" => 2,
+        "abi" => "snapshot-tape-v2",
         "fallback_warnings" => fallback_warnings,
         "fallback_groups" => fallback_groups,
         "bond_graph" => something(bond_graph, Dict(
@@ -639,30 +629,23 @@ function write_island_assets(
                 write(joinpath(dir, wasm_name), island.bytes)
                 Dict(
                     "wasm" => wasm_name,
-                    # initial values double as defaults: the client omits
-                    # never-touched bonds from staterequests. "desc" is the
-                    # bridge arg descriptor the shim builds values with.
+                    "target" => target_meta_dict(island.target_meta),
                     "bonds" => [Dict(
                         "name" => string(n),
                         "desc" => d,
                         "initial" => _initial_json(v),
-                        # raw widget value ⇒ transformed value (finite widgets
-                        # with non-identity transform_value); shim looks up raw
                         "transform" => t === nothing ? nothing :
                             Any[Any[_initial_json(r), _initial_json(tv)] for (r, tv) in t],
                         ) for (n, d, v, t) in zip(island.bond_names, island.arg_descs,
                                                   island.initial_values, island.transforms)],
                     "cells" => [Dict("id" => c.cell_id, "fn" => c.export_name,
                                      "kind" => c.kind, "desc" => c.desc) for c in island.cells],
-                    # E-004: canvas provider payload (null for figure-less groups)
                     "canvas_glue" => island.canvas_glue,
                     "canvas_fonts" => island.canvas_fonts,
                 )
             end for (k, island) in enumerate(islands)
         ],
     )
-    # Externalize the (identical) font atlas to a single shared file, referenced by
-    # URL, so it isn't inlined into every notebook's manifest.
     if shared_fonts_path !== nothing
         fonts = nothing
         for g in manifest["groups"]
@@ -685,6 +668,8 @@ function write_island_assets(
     manifest_path = joinpath(dir, "islands.json")
     write(manifest_path, JSON.json(manifest))
     shim = read(joinpath(@__DIR__, "..", "assets", "shim.js"), String)
-    write(joinpath(dir, "shim.js"), replace(shim, "//__TREE_BODY_JS__" => TREE_BODY_JS()))
+    shim = replace(shim, "//__BRIDGE_TAPE_JS__" => BRIDGE_TAPE_JS)
+    shim = replace(shim, "//__TREE_BODY_JS__" => TREE_BODY_JS())
+    write(joinpath(dir, "shim.js"), shim)
     manifest_path
 end

@@ -1,0 +1,1 @@
+[{"arg_types":["Float64","Float64","Float64","Int64"],"bonds":["shear","sx","sy","theta_deg"],"cells":[{"id":"b1000008-0000-4000-8000-000000000008","ok":true},{"id":"b1000009-0000-4000-8000-000000000009","ok":true}],"fallback_kind":null,"judgement":"island","oracle_samples":5,"oracle_skipped":null,"reasons":[]}]

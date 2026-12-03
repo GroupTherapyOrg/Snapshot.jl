@@ -1,0 +1,1 @@
+[{"arg_types":["Int64","Int64","Int64","Int64"],"bonds":["dist_kind","n_trials","sample_n","seed"],"cells":[{"id":"c2000008-0000-4000-8000-000000000008","ok":true}],"fallback_kind":null,"judgement":"island","oracle_samples":5,"oracle_skipped":null,"reasons":[]}]

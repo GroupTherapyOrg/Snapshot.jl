@@ -1,11 +1,7 @@
-# NotebookPage — renders an exported notebook as a NATIVE INLINE Therapy component
-# (no iframe). It reads the committed <slug>.fragment.html — a scoped
-# <div class="snap-notebook"> with its wasm-island shim/wiring. Layout owns the
-# pinned document-global DaisyUI/KaTeX resources once for every fragment. It
-# rewrites the asset-base placeholder for the docs base_path, and injects it as REAL
-# DOM in the page. The notebook inherits the site's DaisyUI theme and flows into the
-# page (no card/box). Reached via a FULL page load (cards use target=_self), so the
-# island scripts run fresh on each visit → reactive sliders + live figures.
+# NotebookPage renders an exported notebook as a native inline Therapy component
+# (no iframe). It reads <slug>.fragment.html, rewrites the asset-base placeholder
+# for the docs base_path, and injects real DOM into the page. Snapshot's
+# data-therapy-rerun scripts hydrate cleanly on both full loads and SPA swaps.
 
 const _NOTEBOOK_GITHUB_BASE =
     "https://github.com/GroupTherapyOrg/Snapshot.jl/blob/main/test/notebooks/featured"
@@ -20,23 +16,22 @@ end
 function NotebookPage(slug::AbstractString, title::AbstractString, html_name::AbstractString, status::AbstractString, islands::Int, cells_interactive::Int=0, cells_total::Int=0)
     base = get(ENV, "SNAPDOCS_BASE", "")
     badge = status == "interactive" ?
-        Span(:class => "badge badge-success badge-sm gap-1 normal-case",
-            cells_total > 0 ? "🏝️ $(cells_interactive)/$(cells_total) cells interactive" :
-                              "🏝️ $(islands) wasm island$(islands == 1 ? "" : "s")") :
-        Span(:class => "badge badge-ghost badge-sm gap-1 normal-case", "📄 static")
+        Span(:class => "badge badge-success badge-sm font-mono normal-case",
+            cells_total > 0 ? "$(cells_interactive)/$(cells_total) cells live" :
+                              "$(islands) wasm island$(islands == 1 ? "" : "s")") :
+        Span(:class => "badge badge-ghost badge-sm font-mono normal-case", "static")
 
     frag = _notebook_fragment(slug, base)
     notebook = frag === nothing ?
         Div(:class => "rounded-box border border-base-300 p-8 text-center text-base-content/50",
-            "Notebook export not found — run docs/export_notebooks.jl.") :
+            "Notebook export not found. Run docs/export_notebooks.jl to generate it.") :
         RawHtml(frag)
 
     Div(:class => "max-w-3xl mx-auto space-y-5",
         Div(:class => "flex items-center justify-between gap-3 flex-wrap",
             Div(:class => "flex items-center gap-2.5 text-sm flex-wrap",
-                # target=_self → full reload (served router build ignores data-no-router)
-                A(:href => "$(base)/notebooks/", :target => "_self", Symbol("data-no-router") => "",
-                    :class => "text-base-content/50 hover:text-primary no-underline transition-colors", "← Notebooks"),
+                A(:href => "$(base)/notebooks/",
+                    :class => "text-base-content/50 hover:text-primary no-underline transition-colors", "<- Notebooks"),
                 Span(:class => "text-base-content/30", "/"),
                 Span(:class => "sn-display font-semibold text-base-content", title),
                 badge,
@@ -47,10 +42,6 @@ function NotebookPage(slug::AbstractString, title::AbstractString, html_name::Ab
                 Span(".jl source"),
             ),
         ),
-        # the notebook itself — native DOM, @scope-isolated, reactive, inherits the
-        # site theme. A soft .sn-bubble panel (same language as the gallery cards)
-        # delineates where the notebook starts/ends — distinctive, but built-in (it
-        # reskins with the theme), NOT a hard iframe box.
         Div(:class => "bg-base-100 rounded-box sn-bubble px-5 sm:px-8 py-7 overflow-hidden", notebook),
     )
 end

@@ -1,5 +1,20 @@
 [
   {
+    "cells_total": 2,
+    "status": "interactive",
+    "slug": "svd_geometry",
+    "cells_interactive": 2,
+    "description": "Drag sliders to warp a 2x2 matrix and watch its unit circle, coordinate grid, and singular value decomposition update live in WebAssembly.",
+    "image": "island-demo.svg",
+    "hash": "cf0206ff036d685681af8633d8a010b24d9ce24d9e8cb71a80762e9724cf5b6d",
+    "seconds": 80.7,
+    "islands": 1,
+    "cells_fallback": 0,
+    "degraded": 0,
+    "html": "svd_geometry.html",
+    "title": "Matrix Geometry & Singular Values"
+  },
+  {
     "cells_fallback": 0,
     "cells_interactive": 2,
     "cells_total": 2,
@@ -238,5 +253,20 @@
     "slug": "wasm_diagnostics",
     "status": "interactive",
     "title": "Wasm Islands: Success & Failure"
+  },
+  {
+    "cells_total": 1,
+    "status": "interactive",
+    "slug": "monte_carlo_clt",
+    "cells_interactive": 1,
+    "description": "Run thousands of Julia Random.Xoshiro Monte Carlo trials live in WebAssembly and watch sample means converge to the Gaussian Central Limit Theorem curve.",
+    "image": "island-demo.svg",
+    "hash": "e63cd5237fe14986f3d7a984b90fd412bb4d258fb355ba7a745e23cfa3118ad2",
+    "seconds": 119.9,
+    "islands": 1,
+    "cells_fallback": 0,
+    "degraded": 0,
+    "html": "monte_carlo_clt.html",
+    "title": "Monte Carlo & Central Limit Lab"
   }
 ]

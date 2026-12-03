@@ -247,23 +247,19 @@
                     await factory.canvas2d_load_fonts(_fonts)
                 } catch (e) { console.warn("🏝️ canvas font load failed:", e) }
             }
+            const tape = createSnapshotTape()
             const imports = {}
             for (const imp of WebAssembly.Module.imports(mod)) {
                 if (imp.module === "wasm:js-string") continue   // provided by builtins
                 ;(imports[imp.module] ||= {})[imp.name] =
-                    imp.module === "Math" ? Math[imp.name]
+                    imp.module === "snapshot_io" ? tape.imports[imp.name]
+                    : imp.module === "Math" ? Math[imp.name]
                     : imp.module === "canvas2d" && canvas2d ? canvas2d[imp.name]
                     : () => 0
             }
             const ex = (await WebAssembly.instantiate(mod, imports)).exports
-            const read_str = (ref) => {
-                const len = Number(ex._str_len(ref))
-                const bytes = new Uint8Array(len)
-                for (let i = 1; i <= len; i++) bytes[i - 1] = Number(ex._str_byte(ref, BigInt(i)))
-                return new TextDecoder().decode(bytes)
-            }
             console.log(`🏝️ island loaded: ${group.wasm} [${group.bonds.map((b) => b.name).join(", ")}]`)
-            return { ex, read_str, canvas_api: group._canvas_api ?? null }
+            return { ex, tape, canvas_api: group._canvas_api ?? null }
         })()
         return group._instance
     }
@@ -286,23 +282,43 @@
         return "the compiled island threw while rendering in your browser: " + detail
     }
 
-    // ─── WasmTarget.Bridge marshalling: JS value → tagged tree → in-module ctors ───
+    //__BRIDGE_TAPE_JS__
+
+    // ─── Snapshot tape marshalling: JS value -> tagged tree -> snapshot_io tape ───
     const _dv = new DataView(new ArrayBuffer(8))
     const f64bits_of = (v) => {
         _dv.setFloat64(0, Number(v))
         return String(BigInt.asIntN(64, _dv.getBigUint64(0)))
     }
-    // runtime JS value (msgpack-decoded or manifest initial) → tagged exact tree
+    const f32bits_of = (v) => {
+        _dv.setFloat32(0, Number(v))
+        return String(_dv.getUint32(0))
+    }
+    // runtime JS value (msgpack-decoded or manifest initial) -> tagged exact tree
     const value_tree = (d, v) => {
         switch (d.k) {
             case "int": return { x: String(typeof v === "boolean" ? (v ? 1 : 0) : (typeof v === "number" ? Math.round(v) : v)) }
-            case "bits": return { x: f64bits_of(v) }
+            case "bits": return { x: d.w === 32 ? f32bits_of(v) : f64bits_of(v) }
             case "char": return { x: String(typeof v === "string" ? v.codePointAt(0) : Number(v)) }
-            case "str": return { s: Array.from(new TextEncoder().encode(String(v))) }
+            case "str": return { s: String(v) }
             case "vec": return { a: (Array.isArray(v) ? v : []).map((x) => value_tree(d.el, x)) }
+            case "mat": {
+                if (v && typeof v === "object" && !Array.isArray(v) && Array.isArray(v.a)) {
+                    return { r: Number(v.r), c: Number(v.c), a: v.a.map((x) => value_tree(d.el, x)) }
+                }
+                const rows = Array.isArray(v) ? v : []
+                const r = rows.length
+                const c = r > 0 && Array.isArray(rows[0]) ? rows[0].length : 0
+                const flat = []
+                for (let i = 0; i < r; i++) {
+                    const row = Array.isArray(rows[i]) ? rows[i] : []
+                    for (let j = 0; j < c; j++) flat.push(value_tree(d.el, row[j]))
+                }
+                return { r, c, a: flat }
+            }
             case "fields": {
                 if (v && v.__pluto_date_ms !== undefined) {
-                    // msgpack Date ext → Julia DateTime: instant ms = epoch ms + UNIXEPOCH
+                    // msgpack Date ext -> Julia DateTime: instant ms = epoch ms + UNIXEPOCH
                     const jl = BigInt(v.__pluto_date_ms) + 62135683200000n
                     const wrap = (dd) => dd.k === "int" ? { x: jl.toString() } : { f: [wrap(dd.fs[0].d)] }
                     return wrap(d)
@@ -319,39 +335,17 @@
     }
     //__TREE_BODY_JS__
 
-    // bridge read-side walker (parameterized by exports)
-    const walk_ex = (ex, d, v) => {
-        switch (d.k) {
-            case "int": return { x: String(v) }
-            case "bits": return { x: String(ex[d.b](v)) }
-            case "char": return { x: String(ex[d.b](v)) }
-            case "str": {
-                const n = Number(ex[d.len](v)); const a = []
-                for (let i = 1; i <= n; i++) a.push(Number(ex[d.cu](v, BigInt(i))))
-                return { s: a }
-            }
-            case "fields": return { f: d.fs.map((fd) => walk_ex(ex, fd.d, ex[fd.a](v))) }
-            case "vec": {
-                const n = Number(ex[d.len](v)); const a = []
-                for (let i = 1; i <= n; i++) a.push(walk_ex(ex, d.el, ex[d.get](v, BigInt(i))))
-                return { a: a }
-            }
-            default: throw new Error("bad desc kind " + d.k)
-        }
-    }
-
-    // walk_ex tagged tree → a readable HTML STRING (for the lean __pi_renderAll path,
+    // Tagged tree -> readable HTML string (for the lean __pi_renderAll path,
     // which sets innerHTML; the legacy Pluto path keeps the object tree via mime).
     const _esc_tree = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    const _decode_str = (bytes) => {
-        try { return new TextDecoder().decode(new Uint8Array(bytes)) }
-        catch (e) { return String.fromCharCode.apply(null, bytes) }
+    const _decode_str = (s) => {
+        if (typeof s === "string") return s
+        try { return new TextDecoder().decode(new Uint8Array(s)) }
+        catch (e) { return String.fromCharCode.apply(null, s) }
     }
     // Emit Pluto's OWN tree DOM (pluto-tree / pluto-tree-items.<kind> / p-r / p-k /
     // p-v) so frontend/treeview.css (ported verbatim into pluto-output.css) styles
-    // it 1-1. Containers render collapsed → `[v1, v2, …]` with the clickable caret;
-    // scalars render as plain text (Pluto's text/plain). Brackets, commas and the
-    // caret all come from treeview.css — we only supply the structure + values.
+    // it 1-1.
     const _tree_pluto = (kind, items) => {
         let rows = ""
         items.forEach((el, i) => {
@@ -363,35 +357,11 @@
     }
     const tree_to_html = (t) => {
         if (t == null) return ""
-        if ("x" in t) return _esc_tree(t.x)                                   // scalar (number/char repr)
-        if ("s" in t) return '"' + _esc_tree(_decode_str(t.s)) + '"'          // string — Julia repr is quoted
-        if ("a" in t) return _tree_pluto("Array", t.a)                        // vector / array → Pluto tree
-        if ("f" in t) return _tree_pluto("Tuple", t.f)                        // struct / tuple → Pluto tree
+        if ("x" in t) return _esc_tree(t.x)
+        if ("s" in t) return '"' + _esc_tree(_decode_str(t.s)) + '"'
+        if ("a" in t) return _tree_pluto("Array", t.a)
+        if ("f" in t) return _tree_pluto("Tuple", t.f)
         return _esc_tree(String(t))
-    }
-
-    // tagged tree → Julia value INSIDE wasm (via compiled constructor exports)
-    const build = (ex, d, t) => {
-        switch (d.k) {
-            case "int": return d.w === 64 ? BigInt(t.x) : Number(t.x)
-            case "bits": {
-                _dv.setBigUint64(0, BigInt.asUintN(64, BigInt(t.x)))
-                return _dv.getFloat64(0)
-            }
-            case "char": return ex[d.mk](BigInt(t.x))
-            case "str": {
-                const b = ex[d.new](BigInt(t.s.length))
-                for (let i = 0; i < t.s.length; i++) ex[d.set](b, BigInt(i + 1), t.s[i])
-                return ex[d.mk](b)
-            }
-            case "fields": return ex[d.mk](...d.fs.map((fd, i) => build(ex, fd.d, t.f[i])))
-            case "vec": {
-                const v = ex[d.new](BigInt(t.a.length))
-                for (let i = 0; i < t.a.length; i++) ex[d.set](v, BigInt(i + 1), build(ex, d.el, t.a[i]))
-                return v
-            }
-            default: throw new Error("bad desc kind " + d.k)
-        }
     }
 
     const msgpack_response = (u8) =>
@@ -412,25 +382,27 @@
     // ─── shared render core ───
     // Run a group's cells with bond values from `get_raw(name)` and return
     // [{id, kind, body}]. Used by BOTH the Pluto staterequest path and the lean
-    // Therapy __pi_renderAll path → one marshalling implementation, no drift.
+    // Therapy __pi_renderAll path -> one marshalling implementation, no drift.
     const render_group_cells = (group, get_raw) => {
-      // The wasm instance's canvas imports forward through group._ctx. Serialize
-      // every invocation (lean page and legacy staterequest alike) so overlapping
-      // input events can never redirect one render into another frame's context.
+      // Serialize every invocation so overlapping input events can never
+      // interleave the tape or redirect canvas draws into another frame's context.
       const run = group._render_tail.catch(() => {}).then(async () => {
-        const { ex, read_str, canvas_api } = await load_group(group)
-        // args in manifest order; untouched bonds default to initial values.
-        // transform tables map raw widget values (what the client sends) to what
-        // the notebook actually sees (transform_value); rebuilt INSIDE wasm.
+        const { ex, tape, canvas_api } = await load_group(group)
         const deep_eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-        const args = group.bonds.map((b) => {
+        const bond_trees = group.bonds.map((b) => {
             let v = get_raw(b.name)
             if (v !== undefined && b.transform) {
                 const hit = b.transform.find((pair) => deep_eq(pair[0], v))
                 if (hit) v = hit[1]
             }
-            return build(ex, b.desc, value_tree(b.desc, v ?? b.initial))
+            return { desc: b.desc, tree: value_tree(b.desc, v ?? b.initial) }
         })
+        const load_args = () => {
+            tape.reset()
+            for (let i = 0; i < bond_trees.length; i++) {
+                tape.pushTree(bond_trees[i].desc, bond_trees[i].tree)
+            }
+        }
         // Render a complete frame into a detached back buffer. Presentation is a
         // separate operation: lean pages copy this buffer into a permanently
         // mounted canvas on the next animation frame. No PNG encode or DOM swap.
@@ -444,21 +416,24 @@
             cv.width = w
             cv.height = h
             group._ctx = cv.getContext("2d")
-            try { ex[cell.fn](...args) } finally { group._ctx = null }
+            load_args()
+            try { ex[cell.fn]() } finally { group._ctx = null }
             return { frame: cv, w, h, present_frame: canvas_api?.present_frame ?? null }
         }
         return group.cells.map((cell) => {
             if (cell.kind === "tree") {
-                const walked = walk_ex(ex, cell.desc, ex[cell.fn](...args))
-                // body = Pluto tree object (legacy staterequest path renders via mime);
-                // html = a real HTML string (lean __pi_renderAll path sets innerHTML).
+                load_args()
+                ex[cell.fn]()
+                const walked = tape.readTree(cell.desc)
                 return { id: cell.id, kind: cell.kind,
                          body: pluto_tree_body(cell.desc, walked),
                          html: tree_to_html(walked) }
             }
             if (cell.kind === "canvas")
                 return { id: cell.id, kind: cell.kind, ...render_canvas(cell) }
-            const s = read_str(ex[cell.fn](...args))
+            load_args()
+            ex[cell.fn]()
+            const s = tape.readString()
             return { id: cell.id, kind: cell.kind, body: s, html: s }
         })
       })

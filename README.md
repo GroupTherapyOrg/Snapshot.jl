@@ -267,11 +267,8 @@ trust, use an isolated CI runner with least-privilege credentials, and do not
 make secrets available to an untrusted notebook build.
 
 The generated browser bundle contains static HTML, JavaScript, and WebAssembly.
-Host bundles on an origin isolated from authenticated application pages.
-[`snapshot.show`](https://snapshot.show) is a separate hosted service built around
-Snapshot.jl; it is not part of the package or required to use exported bundles.
-The service uses per-owner origins. See [SECURITY.md](SECURITY.md) for reporting
-and deployment guidance.
+Host bundles on an origin isolated from authenticated application pages. See
+[SECURITY.md](SECURITY.md) for reporting and deployment guidance.
 
 ## Related
 
