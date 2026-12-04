@@ -765,6 +765,51 @@ end
 
 Pluto.SessionActions.shutdown(session, notebook; async=false)
 
+@testset "canvas probe duck-typing (Figure & FigureAxisPlot)" begin
+    sandbox = Module(:_TestCanvasProbe)
+    Core.eval(sandbox, :(module WasmMakie
+        struct Figure
+            width::Float64
+            height::Float64
+        end
+        struct FigureAxisPlot{A, P}
+            figure::Figure
+            axis::A
+            plot::P
+        end
+        struct OtherThing
+            width::Float64
+            height::Float64
+        end
+        struct WasmCtx end
+        const RENDER_LOG = Any[]
+        render!(fig::Figure, ::WasmCtx) = (push!(RENDER_LOG, (:fig, fig.width, fig.height)); nothing)
+        render!(fap::FigureAxisPlot, ctx::WasmCtx) = render!(fap.figure, ctx)
+    end))
+
+    for (label, ctor, exp_w, exp_h) in [
+        ("Figure", :(WasmMakie.Figure(640.0, 480.0)), 640, 480),
+        ("FigureAxisPlot", :(WasmMakie.FigureAxisPlot(WasmMakie.Figure(720.0, 360.0), :ax, :plt)), 720, 360),
+    ]
+        fn_expr = Expr(:function, Expr(:tuple, :(n::Int64)),
+            Expr(:block, :(val = $ctor), Expr(:return, Expr(:call, Snapshot._html_body, :val))))
+        plan = Snapshot.CellPlan(; cell_id=Base.UUID("10000000-0000-4000-8000-000000000001"),
+                                 mime="text/html", export_name="cell_$(label)", fn_expr, ok=true)
+        cv = Snapshot._canvas_probe_fn(sandbox, plan, Any[Int64(1)], Tuple{Int64})
+        @test cv !== nothing
+        @test cv.w == exp_w && cv.h == exp_h
+        @test Base.invokelatest(cv.render_fn, Int64(1)) === Int64(0)
+    end
+    @test sandbox.WasmMakie.RENDER_LOG == Any[(:fig, 640.0, 480.0), (:fig, 720.0, 360.0)]
+
+    # Non-Figure/FigureAxisPlot types from WasmMakie must still be rejected.
+    fn_other = Expr(:function, Expr(:tuple, :(n::Int64)),
+        Expr(:block, :(val = WasmMakie.OtherThing(100.0, 100.0)), Expr(:return, Expr(:call, Snapshot._html_body, :val))))
+    plan_other = Snapshot.CellPlan(; cell_id=Base.UUID("10000000-0000-4000-8000-000000000002"),
+                                   mime="text/html", export_name="cell_other", fn_expr=fn_other, ok=true)
+    @test Snapshot._canvas_probe_fn(sandbox, plan_other, Any[Int64(1)], Tuple{Int64}) === nothing
+end
+
 # ─── figure notebook: WasmMakie canvas cells (E-004) ─────────────────────────
 const WASMMAKIE_DIR = normpath(joinpath(@__DIR__, "..", "..", "WasmMakie.jl"))
 const HAS_WASMMAKIE_V2 = isdir(WASMMAKIE_DIR) && isfile(joinpath(WASMMAKIE_DIR, "Project.toml")) &&
@@ -924,6 +969,95 @@ if HAS_WASMMAKIE_V2
             @test_skip "playwright unavailable"
         else
             @test proc.exitcode == 0
+        end
+    end
+
+    if VersionNumber(Pkg.TOML.parsefile(joinpath(WASMMAKIE_DIR, "Project.toml"))["version"]) >= v"0.3.2"
+        @testset "canvas cells (WasmMakie FigureAxisPlot)" begin
+            env = mktempdir()
+            write(joinpath(env, "Project.toml"), """
+                [deps]
+                WasmMakie = "782397d3-b2e0-4093-86f4-3070b4a5c6bd"
+
+                [sources]
+                WasmMakie = {path = "$(WASMMAKIE_DIR)"}
+                """)
+            prev_proj = Base.active_project()
+            Pkg.activate(env; io=devnull)
+            Pkg.instantiate(; io=devnull)
+            Pkg.activate(dirname(prev_proj); io=devnull)
+
+            nbpath = joinpath(mktempdir(), "figure_axis_plot.jl")
+            write(nbpath, """### A Pluto.jl notebook ###
+# v0.20.24
+
+using Markdown
+using InteractiveUtils
+
+macro bind(def, element)
+    #! format: off
+    return quote
+        local iv = try Base.loaded_modules[Base.PkgId(Base.UUID("6e696c72-6542-2067-7265-42206c756150"), "AbstractPlutoDingetjes")].Bonds.initial_value catch; b -> missing; end
+        local el = \$(esc(element))
+        global \$(esc(def)) = Core.applicable(Base.get, el) ? Base.get(el) : iv(el)
+        el
+    end
+    #! format: on
+end
+
+# ╔═╡ cc000001-0000-4000-8000-000000000001
+begin
+	import Pkg
+	Pkg.activate("$(env)"; io=devnull)
+	using WasmMakie
+end
+
+# ╔═╡ cc000002-0000-4000-8000-000000000002
+@bind fap_k html"<input type=range min=1 max=5 value=2>"
+
+# ╔═╡ cc000003-0000-4000-8000-000000000003
+begin
+	k = coalesce(fap_k, 2)
+	xs = Float64[]
+	ys = Float64[]
+	let t = 0.0
+		while t <= 6.3
+			push!(xs, t)
+			push!(ys, sin(t * Float64(k)))
+			t += 0.1
+		end
+	end
+	WasmMakie.lines(xs, ys; figure = (; size = (720, 360)), axis = (; title = "FigureAxisPlot"))
+end
+
+# ╔═╡ Cell order:
+# ╠═cc000001-0000-4000-8000-000000000001
+# ╠═cc000002-0000-4000-8000-000000000002
+# ╠═cc000003-0000-4000-8000-000000000003
+""")
+
+            nbf = Pluto.SessionActions.open(session, nbpath; run_async=false)
+            stf = Pluto.notebook_to_js(nbf)
+            connf = bound_variable_connections_graph(session, nbf)
+            gf = only(extract_groups(session, nbf; connections=connf, original_state=stf))
+            @test gf.ok
+
+            island = compile_group(gf; verify_node=false, env_dir=env)
+            @test island.ok
+            @test isempty(island.cell_failures)
+            cc = only([c for c in island.cells if c.kind == "canvas"])
+            @test cc.desc["w"] == 720 && cc.desc["h"] == 360
+
+            if HAS_NODE
+                res = differential_oracle(session, nbf, stf, connf, gf, island; samples=4)
+                res.ok || @error "FigureAxisPlot differential oracle failed" res
+                @test res.ok
+                @test res.samples_run == 4
+                @test isempty(res.failed_cells)
+            end
+
+            Pluto.SessionActions.shutdown(session, nbf; async=false)
+            Pkg.activate(dirname(prev_proj); io=devnull)
         end
     end
 end

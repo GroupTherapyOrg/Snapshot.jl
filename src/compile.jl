@@ -353,9 +353,10 @@ end
 # ─────────────────────────────────────────────────────────────────────────────
 
 """
-Probe a text/html cell plan for a WasmMakie Figure value. The plan's fn is
-`(bonds...) -> _html_body(val)`; rebuild it WITHOUT the wrapper, check the raw
-return type by NAME (`Figure` from a module named `WasmMakie` — duck-typed,
+Probe a text/html cell plan for a WasmMakie `Figure` or `FigureAxisPlot` value.
+The plan's fn is `(bonds...) -> _html_body(val)`; rebuild it WITHOUT the wrapper,
+check the raw return type by NAME (`Figure` or `FigureAxisPlot` from a module
+named `WasmMakie` — duck-typed,
 zero dependency), and on a hit build the render wrapper
 
     (bonds...) -> (WasmMakie.render!(fig, WasmCtx()); Int64(0))
@@ -397,14 +398,17 @@ function _canvas_probe_fn(sandbox::Module, p::CellPlan, initial_values, arg_tupl
         nothing
     end
     vt = fig0 === nothing ? rt : typeof(fig0)
-    (vt isa DataType && nameof(vt) === :Figure &&
-        string(nameof(parentmodule(vt))) == "WasmMakie") || (_say("gate6 value type: vt=" * string(vt) * " rt=" * string(rt)); return nothing)
-    wm = parentmodule(vt)
+    vt_base = Base.unwrap_unionall(vt)
+    vname = vt_base isa DataType ? nameof(vt_base) : nothing
+    (vt_base isa DataType && (vname === :Figure || vname === :FigureAxisPlot) &&
+        string(nameof(parentmodule(vt_base))) == "WasmMakie") || (_say("gate6 value type: vt=" * string(vt) * " rt=" * string(rt)); return nothing)
+    wm = parentmodule(vt_base)
 
     # native dims at initial bond values (the shim sizes the <canvas>)
     w, h = try
-        (Int64(round(Float64(getfield(fig0, :width)))),
-         Int64(round(Float64(getfield(fig0, :height)))))
+        fig_obj = vname === :FigureAxisPlot ? getfield(fig0, :figure) : fig0
+        (Int64(round(Float64(getfield(fig_obj, :width)))),
+         Int64(round(Float64(getfield(fig_obj, :height)))))
     catch
         (Int64(600), Int64(450))
     end
