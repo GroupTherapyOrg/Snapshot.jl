@@ -769,6 +769,7 @@ Pluto.SessionActions.shutdown(session, notebook; async=false)
 @testset "canvas probe duck-typing (Figure & FigureAxisPlot)" begin
     sandbox = Module(:_TestCanvasProbe)
     Core.eval(sandbox, :(module WasmMakie
+        const WASMTARGET_V2 = true
         struct Figure
             width::Float64
             height::Float64
@@ -797,7 +798,7 @@ Pluto.SessionActions.shutdown(session, notebook; async=false)
         plan = Snapshot.CellPlan(; cell_id=Base.UUID("10000000-0000-4000-8000-000000000001"),
                                  mime="text/html", export_name="cell_$(label)", fn_expr, ok=true)
         cv = Snapshot._canvas_probe_fn(sandbox, plan, Any[Int64(1)], Tuple{Int64})
-        @test cv !== nothing
+        @test cv !== nothing && !(cv isa String)
         @test cv.w == exp_w && cv.h == exp_h
         @test Base.invokelatest(cv.render_fn, Int64(1)) === Int64(0)
     end
@@ -809,6 +810,20 @@ Pluto.SessionActions.shutdown(session, notebook; async=false)
     plan_other = Snapshot.CellPlan(; cell_id=Base.UUID("10000000-0000-4000-8000-000000000002"),
                                    mime="text/html", export_name="cell_other", fn_expr=fn_other, ok=true)
     @test Snapshot._canvas_probe_fn(sandbox, plan_other, Any[Int64(1)], Tuple{Int64}) === nothing
+
+    # Legacy WasmMakie (< 0.2, lacking WASMTARGET_V2) must return an actionable upgrade diagnostic.
+    legacy = Module(:_TestCanvasProbeLegacy)
+    Core.eval(legacy, :(module WasmMakie
+        struct Figure; width::Float64; height::Float64; end
+        struct WasmCtx end
+        render!(::Figure, ::WasmCtx) = nothing
+    end))
+    fn_leg = Expr(:function, Expr(:tuple, :(n::Int64)),
+        Expr(:block, :(val = WasmMakie.Figure(640.0, 480.0)), Expr(:return, Expr(:call, Snapshot._html_body, :val))))
+    plan_leg = Snapshot.CellPlan(; cell_id=Base.UUID("10000000-0000-4000-8000-000000000003"),
+                                 mime="text/html", export_name="cell_legacy", fn_expr=fn_leg, ok=true)
+    cv_leg = Snapshot._canvas_probe_fn(legacy, plan_leg, Any[Int64(1)], Tuple{Int64})
+    @test cv_leg isa String && occursin("WasmMakie < 0.2", cv_leg)
 end
 
 # ─── figure notebook: WasmMakie canvas cells (E-004) ─────────────────────────

@@ -109,6 +109,39 @@ if (!after.some((hash, i) => hash !== before[i])) {
     throw new Error(`slider moved but no fractal canvas pixels changed\nbefore=${before}\nafter=${after}\nwarnings=${warnings.join(" | ")}\n${diagnostics.join("\n")}`)
 }
 
+// Regression for infinite-domain TransformedWidget(ImageCoordinatePicker):
+// clicking on the complex-plane picker must update `c` (not stay stuck at 300.0 + 300.0im)
+// and recompute downstream `new_sequence`.
+const cOut = page.locator("#out-9155d298-7758-4715-913f-9624c22450bb")
+const seqOut = page.locator("#out-78da1442-19df-464f-8099-407b50d99303")
+if (await cOut.count() > 0 && await seqOut.count() > 0) {
+    const cBefore = (await cOut.textContent() || "").trim()
+    const seqBefore = (await seqOut.textContent() || "").trim()
+    if (cBefore.includes("300.0")) {
+        throw new Error(`ComplexNumberPicker corrupted initial c value: ${cBefore}`)
+    }
+    const picker = page.locator('bond[def="c"] .PlutoImageCoordinatePicker').first()
+    if (await picker.count() === 0) throw new Error("fractals export has no ComplexNumberPicker")
+    await picker.evaluate((el) => {
+        el.value = new Float64Array([300.0, 300.0, 150.0, 150.0])
+        el.dispatchEvent(new CustomEvent("input", { bubbles: true }))
+    })
+    let cAfter = cBefore
+    let seqAfter = seqBefore
+    for (let waited = 0; waited < 10_000; waited += 100) {
+        await page.waitForTimeout(100)
+        cAfter = (await cOut.textContent() || "").trim()
+        seqAfter = (await seqOut.textContent() || "").trim()
+        if (cAfter !== cBefore && seqAfter !== seqBefore) break
+    }
+    if (cAfter === cBefore || seqAfter === seqBefore) {
+        throw new Error(`ComplexNumberPicker input did not update c/new_sequence: c ${cBefore} -> ${cAfter}, seq ${seqBefore} -> ${seqAfter}`)
+    }
+    if (!cAfter.includes("0.0 + 0.0im") && !cAfter.includes("0.0 - 0.0im")) {
+        throw new Error(`ComplexNumberPicker center (150,150) expected ~0+0im, got: ${cAfter}`)
+    }
+}
+
 console.log(`FRACTALS PASS: ${BROWSER_NAME} ${FILE_PROTOCOL ? "file" : (WRONG_WASM_MIME ? "http wrong-MIME fallback" : "http")} ${before} → ${after}`)
 await browser.close()
 server?.close()

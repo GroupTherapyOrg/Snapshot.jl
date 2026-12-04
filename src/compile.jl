@@ -196,7 +196,10 @@ function compile_group(
             canvas_desc = nothing
             if p.body_kind === :string && p.mime == "text/html"
                 cv = _canvas_probe_fn(sandbox, p, g.initial_values, arg_tuple)
-                if cv !== nothing
+                if cv isa String
+                    cellfail!(p.cell_id, cv)
+                    continue
+                elseif cv !== nothing
                     f = cv.render_fn
                     canvas_desc = (w=cv.w, h=cv.h, wm=cv.wm)
                 end
@@ -403,6 +406,9 @@ function _canvas_probe_fn(sandbox::Module, p::CellPlan, initial_values, arg_tupl
     (vt_base isa DataType && (vname === :Figure || vname === :FigureAxisPlot) &&
         string(nameof(parentmodule(vt_base))) == "WasmMakie") || (_say("gate6 value type: vt=" * string(vt) * " rt=" * string(rt)); return nothing)
     wm = parentmodule(vt_base)
+    if !isdefined(wm, :WASMTARGET_V2)
+        return "WasmMakie < 0.2 uses legacy no-op stubs without canvas2d ccall overlays; upgrade WasmMakie to >= 0.2.0 (latest 0.3.2) in the notebook manifest"
+    end
 
     # native dims at initial bond values (the shim sizes the <canvas>)
     w, h = try
