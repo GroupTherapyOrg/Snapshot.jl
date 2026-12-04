@@ -1314,9 +1314,18 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
       // it exists.  Otherwise PlutoUI.combine is represented by its ordered
       // child inputs and the bridge maps that array to the struct fields.
       const holderIsInput = holder && holder.matches("input,select,textarea");
-      vals[b.getAttribute("def")] = holder && !holderIsInput && holder.value !== undefined
-        ? holder.value
-        : (valueInputs.length === 1 ? inputValue(valueInputs[0]) : valueInputs.map(inputValue));
+      const allRadio = valueInputs.length > 0 && valueInputs.every(function (inp) { return inp.type === "radio"; });
+      let radioVal = undefined;
+      if (allRadio) {
+        const checked = valueInputs.find(function (inp) { return inp.checked; });
+        radioVal = checked ? checked.value : valueInputs[0].value;
+      }
+      const holderVal = holder && !holderIsInput && holder.value !== undefined
+        ? (ArrayBuffer.isView(holder.value) ? Array.from(holder.value) : holder.value)
+        : undefined;
+      vals[b.getAttribute("def")] = holderVal !== undefined
+        ? holderVal
+        : (allRadio ? radioVal : (valueInputs.length === 1 ? inputValue(valueInputs[0]) : valueInputs.map(inputValue)));
     });
     return vals;
   }
@@ -1329,6 +1338,10 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
     if (fn) { try { await fn(collectBonds()); } catch (e) { console.warn(e); } }
   }
   document.addEventListener("input", function (e) {
+    var bond = e.target.closest && e.target.closest("bond[def]");
+    if (bond && root.contains(bond)) rerender();
+  }, { capture: true, signal: lifecycle.signal });
+  document.addEventListener("change", function (e) {
     var bond = e.target.closest && e.target.closest("bond[def]");
     if (bond && root.contains(bond)) rerender();
   }, { capture: true, signal: lifecycle.signal });

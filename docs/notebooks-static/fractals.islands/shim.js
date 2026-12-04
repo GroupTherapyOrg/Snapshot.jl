@@ -424,6 +424,9 @@
                     const wrap = (dd) => dd.k === "int" ? { x: jl.toString() } : { f: [wrap(dd.fs[0].d)] }
                     return wrap(d)
                 }
+                if (Array.isArray(v) && v.length !== d.fs.length) {
+                    throw new Error("bond field arity mismatch: got array of length " + v.length + ", expected " + d.fs.length)
+                }
                 const vals = Array.isArray(v)
                     ? v
                     : d.names

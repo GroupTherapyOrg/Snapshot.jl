@@ -73,8 +73,88 @@ is_ok(g::ExtractedGroup) = g.ok && all(p -> p.ok, g.cell_plans)
 # Cell classification helpers
 # ─────────────────────────────────────────────────────────────────────────────
 
-"Does this cell's code contain a @bind macrocall?"
-is_bind_cell(cell::Cell) = occursin("@bind", cell.code)
+_is_bind_macro_head(m) =
+    (m isa Symbol && (m === Symbol("@bind") || m === Symbol("@bindname"))) ||
+    (m isa Expr && m.head === :. && length(m.args) == 2 &&
+     (m.args[2] == QuoteNode(Symbol("@bind")) || m.args[2] == QuoteNode(Symbol("@bindname"))))
+
+"Does `ex` contain a `@bind` / `@bindname` macrocall (either directly in AST or inside a `\$(...)` interpolation of a string macro like `md\"...\"` / `htl\"...\"`)?"
+function _has_bind_macrocall(ex)::Bool
+    ex isa Expr || return false
+    if ex.head === :macrocall && !isempty(ex.args)
+        _is_bind_macro_head(ex.args[1]) && return true
+        for a in ex.args[2:end]
+            if a isa String && occursin("@bind", a)
+                for inner in _extract_dollar_interpolations(a)
+                    iex = Meta.parse(inner; raise=false)
+                    _has_bind_macrocall(iex) && return true
+                end
+            end
+        end
+    end
+    return any(_has_bind_macrocall, ex.args)
+end
+
+function _extract_dollar_interpolations(s::AbstractString)::Vector{String}
+    out = String[]
+    i = firstindex(s)
+    n = lastindex(s)
+    while i <= n
+        if s[i] == '$' && i < n
+            j = nextind(s, i)
+            if s[j] == '('
+                depth = 0
+                k = j
+                while k <= n
+                    s[k] == '(' && (depth += 1)
+                    s[k] == ')' && (depth -= 1)
+                    depth == 0 && break
+                    k = nextind(s, k)
+                end
+                if depth == 0 && k > j
+                    push!(out, String(s[nextind(s, j):prevind(s, k)]))
+                    i = k < n ? nextind(s, k) : n + 1
+                    continue
+                end
+            end
+        end
+        i = i < n ? nextind(s, i) : n + 1
+    end
+    return out
+end
+
+"Does this cell's code contain a real `@bind` / `@bindname` macrocall?"
+function is_bind_cell(cell::Cell)::Bool
+    occursin("@bind", cell.code) || return false
+    ex = _parse_cell(cell)
+    ex === nothing ? true : _has_bind_macrocall(ex)
+end
+
+"Extract the widget expression `<el>` from `@bind <target> <el>` / `@bindname <target> <el>` in `ex`."
+function _find_bind_widget_expr(ex, target::Symbol)
+    ex isa Expr || return nothing
+    if ex.head === :macrocall && length(ex.args) >= 4
+        if _is_bind_macro_head(ex.args[1])
+            if ex.args[3] === target
+                return ex.args[4]
+            end
+        end
+        for a in ex.args[2:end]
+            if a isa String && occursin("@bind", a)
+                for inner in _extract_dollar_interpolations(a)
+                    iex = Meta.parse(inner; raise=false)
+                    hit = _find_bind_widget_expr(iex, target)
+                    hit !== nothing && return hit
+                end
+            end
+        end
+    end
+    for a in ex.args
+        hit = _find_bind_widget_expr(a, target)
+        hit !== nothing && return hit
+    end
+    return nothing
+end
 
 "Top-level expr kinds that must live at module level, not in a function body."
 function _is_preamble_expr(ex)
@@ -1036,14 +1116,19 @@ function _plan_cell(
         return fail("unsupported output mime $(mime) in v0 (text/plain & md-text/html only)")
     end
 
-    # Baked bonds take the raw client KEY as their parameter (named distinctly)
-    # and rebind the bond name from a spliced key⇒value selection at the top of
-    # the body; non-baked bonds are typed parameters as usual.
+    # Baked bonds take the raw client value as their parameter (named distinctly)
+    # and rebind the bond name either via a spliced finite key=>value table or via
+    # a compiled Julia transform function `(:fn, fn_sym)` at the top of the body;
+    # non-baked bonds are typed parameters as usual.
     args = Expr[]
     bake_inject = Any[]
     for (n, t, bake) in zip(bond_names, arg_types, bakes)
         if bake === nothing
             push!(args, Expr(:(::), n, t))
+        elseif bake isa Tuple && length(bake) == 2 && bake[1] === :fn
+            rawarg = Symbol("__", n, "_raw")
+            push!(args, Expr(:(::), rawarg, t))
+            push!(bake_inject, Expr(:(=), n, Expr(:call, bake[2], rawarg)))
         else
             keyarg = Symbol("__", n, "_key")
             push!(args, Expr(:(::), keyarg, t))
@@ -1227,6 +1312,157 @@ function _bond_components(connections::Dict{Symbol,Vector{Symbol}})::Vector{Vect
     collect(values(comps))
 end
 
+"Inspect a bond whose domain wasn't tabulated (e.g. InfinitePossibilities or >500 items) to see if it has a custom Bonds.transform_value method and, if so, whether we can extract its raw JS wire type, initial value, probe samples, and Wasm-compilable transform."
+function _inspect_custom_bond_transform(session, notebook, n::Symbol)
+    try
+        Pluto.WorkspaceManager.eval_fetch_in_workspace((session, notebook), :(let
+            el = get(Main.PlutoRunner.registered_bond_elements, $(QuoteNode(n)), nothing)
+            el === nothing && return nothing
+            apd = get(Base.loaded_modules, Base.PkgId(Base.UUID("6e696c72-6542-2067-7265-42206c756150"), "AbstractPlutoDingetjes"), nothing)
+            apd === nothing && return nothing
+            Bonds = apd.Bonds
+            m = try which(Bonds.transform_value, (typeof(el), Any)) catch; nothing end
+            default_m = try which(Bonds.transform_value, (Any, Any)) catch; nothing end
+            (m !== nothing && m !== default_m) || return nothing
+
+            cur = el
+            n_layers = 0
+            while nameof(typeof(cur)) === :TransformedWidget && hasproperty(cur, :x) && hasproperty(cur, :transform)
+                cur = getproperty(cur, :x)
+                n_layers += 1
+            end
+            inner_name = nameof(typeof(cur))
+            inner_kind = :unknown
+            raw_initial = nothing
+            raw_samples = nothing
+            if inner_name === :_ImgCoordinatePicker && hasproperty(cur, :default)
+                inner_kind = :img_coord_picker
+                d = getproperty(cur, :default)
+                w, h, x, y = d === nothing ? (300.0, 300.0, 150.0, 150.0) :
+                    (Float64(getproperty(d, :width)), Float64(getproperty(d, :height)),
+                     Float64(getproperty(d, :x)), Float64(getproperty(d, :y)))
+                raw_initial = Float64[w, h, x, y]
+                raw_samples = Any[
+                    Float64[w, h, x, y],
+                    Float64[w, h, 0.2 * w, 0.25 * h],
+                    Float64[w, h, 0.5 * w, 0.5 * h],
+                    Float64[w, h, 0.8 * w, 0.35 * h],
+                    Float64[w, h, 0.35 * w, 0.75 * h],
+                ]
+            else
+                inner_m = try which(Bonds.transform_value, (typeof(cur), Any)) catch; nothing end
+                if n_layers > 0 && inner_m === default_m
+                    inner_kind = :identity
+                    iv = try Bonds.initial_value(cur) catch; missing end
+                    if iv !== missing
+                        raw_initial = iv
+                    end
+                    pv = try Bonds.possible_values(cur) catch; nothing end
+                    if pv !== nothing && !(pv isa Symbol) && !(nameof(typeof(pv)) in (:InfinitePossibilities, :NotGiven))
+                        vals = collect(Any, pv)
+                        if !isempty(vals)
+                            raw_initial === nothing && (raw_initial = vals[1])
+                            if length(vals) <= 5
+                                raw_samples = vals
+                            else
+                                idxs = unique(round.(Int, range(1, length(vals); length=5)))
+                                raw_samples = Any[vals[i] for i in idxs]
+                            end
+                        end
+                    end
+                end
+            end
+            (has_custom=true, n_layers=n_layers, inner_kind=inner_kind,
+             el_type=string(typeof(el)), raw_initial=raw_initial, raw_samples=raw_samples)
+        end))
+    catch
+        nothing
+    end
+end
+
+"Build compile-time sandbox preamble expressions that unwrap a bond widget's `TransformedWidget` / `_ImgCoordinatePicker` chain into a pure, Wasm-compilable function `_snap_bond_tf_<n>(raw::RawT)::OutT` without capturing DOM/SVG fields."
+function _build_bond_transform_preamble(
+    topology,
+    n::Symbol,
+    info,
+    observed_type::DataType,
+    import_index,
+)
+    bcells = PlutoDependencyExplorer.where_assigned(topology, Set([n]))
+    isempty(bcells) && return nothing
+    bcell = bcells[1]
+    bex = _parse_cell(bcell)
+    bex === nothing && return nothing
+    wexpr = _find_bind_widget_expr(bex, n)
+    wexpr === nothing && return nothing
+
+    pre = Expr[]
+    unresolved = _unresolved_references(topology, bcell)
+    direct_providers = Set{Symbol}()
+    for entry in import_index
+        entry.cell_succeeded && union!(direct_providers, entry.direct_names)
+    end
+    for entry in import_index
+        _import_relevant(entry, unresolved, direct_providers) || continue
+        push!(pre, entry.expr)
+    end
+    for up in _upstream_closure(topology, bcell)
+        upex = _parse_cell(up)
+        upex === nothing && return nothing
+        push!(pre, upex)
+    end
+
+    el_sym = Symbol("_snap_tf_el_", n)
+    chain_sym = Symbol("_snap_tf_chain_", n)
+    cc_sym = Symbol("_snap_cc_ctor_", n)
+    fn_sym = Symbol("_snap_bond_tf_", n)
+    raw_T = typeof(info.raw_initial)
+
+    push!(pre, :(const $el_sym = $wexpr))
+    if info.inner_kind === :img_coord_picker
+        push!(pre, :(const $cc_sym = let
+            _cur = $el_sym
+            while nameof(typeof(_cur)) === :TransformedWidget && hasproperty(_cur, :x)
+                _cur = getproperty(_cur, :x)
+            end
+            getfield(parentmodule(typeof(_cur)), :ClickCoordinate)
+        end))
+    end
+    if info.n_layers > 0
+        push!(pre, :(const $chain_sym = let
+            _tfs = Any[]
+            _cur = $el_sym
+            while nameof(typeof(_cur)) === :TransformedWidget && hasproperty(_cur, :x) && hasproperty(_cur, :transform)
+                push!(_tfs, getproperty(_cur, :transform))
+                _cur = getproperty(_cur, :x)
+            end
+            reverse(_tfs)
+        end))
+        for k in 1:info.n_layers
+            layer_sym = Symbol("_snap_tf_", n, "_", k)
+            push!(pre, :(const $layer_sym = $chain_sym[$k]))
+        end
+    end
+
+    body_stmts = Any[]
+    cur_var = :raw
+    if info.inner_kind === :img_coord_picker
+        push!(body_stmts, :(local _v0 = $cc_sym(raw[1], raw[2], raw[3], raw[4])))
+        cur_var = :_v0
+    end
+    for k in 1:info.n_layers
+        layer_sym = Symbol("_snap_tf_", n, "_", k)
+        next_var = Symbol("_v", k)
+        push!(body_stmts, :(local $next_var = $layer_sym($cur_var)))
+        cur_var = next_var
+    end
+    push!(body_stmts, :(return ($cur_var)::$observed_type))
+    push!(pre, :(function $fn_sym(raw::$raw_T)::$observed_type
+        $(body_stmts...)
+    end))
+    return (fn_sym=fn_sym, preamble=pre)
+end
+
 """
     extract_groups(session, notebook; connections, original_state) -> Vector{ExtractedGroup}
 
@@ -1259,6 +1495,7 @@ function extract_groups(
         domains = Any[]
         transforms = Any[]
         bakes = Any[]
+        transform_preambles = Expr[]
         for n in bond_names
             fetch_failed = false
             v_synthetic = false   # v holds a RAW client value (not the workspace's transformed one)
@@ -1363,6 +1600,28 @@ function extract_groups(
                     bond_transform = nothing     # wasm bakes; no client transform
                 end
             end
+            # INFINITE-DOMAIN / NON-TABULATED TRANSFORM: when finite tabulation
+            # did not run (e.g. InfinitePossibilities like ImageCoordinatePicker
+            # or >500-item TransformedWidget), inspect the registered widget so we
+            # never silently pass raw JS values into a transformed Julia struct.
+            if (raw_domain === nothing || length(raw_domain) > 500) && bond_transform === nothing && bake === nothing && isempty(reasons)
+                ct = _inspect_custom_bond_transform(session, notebook, n)
+                if ct !== nothing && ct.has_custom
+                    built = (ct.inner_kind in (:img_coord_picker, :identity) &&
+                             ct.raw_initial !== nothing &&
+                             bridge_args_supported(typeof(ct.raw_initial))) ?
+                        _build_bond_transform_preamble(topology, n, ct, typeof(v), import_index) :
+                        nothing
+                    if built !== nothing
+                        bake = (:fn, built.fn_sym)
+                        v = ct.raw_initial
+                        ct.raw_samples !== nothing && (bond_domain = ct.raw_samples)
+                        append!(transform_preambles, built.preamble)
+                    else
+                        push!(reasons, "bond $(n) has non-identity transform_value ($(ct.el_type)) with infinite/large domain that cannot be compiled to Wasm")
+                    end
+                end
+            end
             push!(transforms, bond_transform)
             push!(bakes, bake)
             push!(domains, bond_domain)
@@ -1377,6 +1636,7 @@ function extract_groups(
 
         plans = CellPlan[]
         preamble = Expr[]
+        append!(preamble, transform_preambles)
         if isempty(reasons)
             for cell in _dependent_cells(topology, bond_names)
                 plan, pre = _plan_cell(session, notebook, topology, cell, bond_names,
