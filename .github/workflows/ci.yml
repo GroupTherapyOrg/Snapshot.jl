@@ -74,7 +74,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - uses: GroupTherapyOrg/actions/setup@a57edda20a1176a5b20d8f4026143b8ae48f7c6c
+      - uses: GroupTherapyOrg/actions/setup@c31001cb47f387b94f23d5df21e8533217fc9207 # v1.0.1
         with:
           julia-version: '1.12'
           project: '.'
@@ -103,7 +103,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - uses: GroupTherapyOrg/actions/setup@a57edda20a1176a5b20d8f4026143b8ae48f7c6c
+      - uses: GroupTherapyOrg/actions/setup@c31001cb47f387b94f23d5df21e8533217fc9207 # v1.0.1
         with:
           julia-version: '1.12'
           project: '.'
@@ -125,7 +125,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - uses: GroupTherapyOrg/actions/setup@a57edda20a1176a5b20d8f4026143b8ae48f7c6c
+      - uses: GroupTherapyOrg/actions/setup@c31001cb47f387b94f23d5df21e8533217fc9207 # v1.0.1
         with:
           julia-version: '1.12'
           project: '.'
@@ -152,7 +152,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - uses: GroupTherapyOrg/actions/setup@a57edda20a1176a5b20d8f4026143b8ae48f7c6c
+      - uses: GroupTherapyOrg/actions/setup@c31001cb47f387b94f23d5df21e8533217fc9207 # v1.0.1
         with:
           julia-version: '1.12'
           project: '.'
