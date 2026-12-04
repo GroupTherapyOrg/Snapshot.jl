@@ -139,12 +139,19 @@ end
     compile_wasm_entry(entry_fn, argtypes::Tuple;
                        optimize=false,
                        host_modules=String[],
-                       world=Base.get_world_counter()) -> Vector{UInt8}
+                       world=Base.get_world_counter(),
+                       exception_mode=:values,
+                       ir_cache=true) -> Vector{UInt8}
 
 Single canonical entry point from Snapshot into `WasmTarget.compile`.
 Always crosses Julia 1.12+'s world-age boundary cleanly via `Base.invokelatest`
 and passes `world` explicitly so dynamically evaluated sandbox functions and
 `@ccallable` exports are inferred in the exact world they were defined in.
+
+On WasmTarget v0.8.0+ (`WasmTarget.Entry` + `WasmTarget.Config`), compiles via
+`WasmTarget.compile(WasmTarget.Entry(...); config=WasmTarget.Config(...))` with
+`ir_cache=true` and `exception_mode=:values` (full Julia exception semantics for
+arbitrary notebook cells). Falls back cleanly on WasmTarget v0.7.1.
 """
 function compile_wasm_entry(
     @nospecialize(entry_fn),
@@ -152,11 +159,25 @@ function compile_wasm_entry(
     optimize=false,
     host_modules::AbstractVector{<:AbstractString}=String[],
     world::UInt=Base.get_world_counter(),
+    exception_mode::Symbol=:values,
+    ir_cache::Bool=true,
 )::Vector{UInt8}
     opt_bool, opt_sym = normalize_opt_level(optimize)
     hmods = String[String(m) for m in host_modules]
     return Base.invokelatest() do
-        if _wt_supports_opt_level()
+        if isdefined(_WT_MOD, :Config) && isdefined(_WT_MOD, :Entry)
+            entry = _WT_MOD.Entry(entry_fn, argtypes)
+            cfg = _WT_MOD.Config(;
+                host=:standalone,
+                optimize=opt_bool,
+                opt_level=opt_sym,
+                host_modules=hmods,
+                world=world,
+                exception_mode=exception_mode,
+                ir_cache=ir_cache,
+            )
+            _WT_MOD.compile(entry; config=cfg)
+        elseif _wt_supports_opt_level()
             _WT_MOD.compile(
                 entry_fn,
                 argtypes;

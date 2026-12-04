@@ -14,10 +14,11 @@ const HAS_NODE = Sys.which("node") !== nothing
     project = Pkg.TOML.parsefile(joinpath(root, "Project.toml"))
     docs_project = Pkg.TOML.parsefile(joinpath(root, "docs", "Project.toml"))
     @test !haskey(project, "sources")
-    @test project["compat"]["WasmTarget"] == "0.7.1"
+    @test project["compat"]["WasmTarget"] == "0.7.1 - 0.99, 1"
     @test project["compat"]["NodeJS_24_jll"] == "=24.18.0"
     @test !haskey(docs_project, "sources")
-    @test docs_project["compat"]["Therapy"] in ("0.2.6", "0.4")
+    @test docs_project["compat"]["Therapy"] == "0.4 - 0.99, 1"
+    @test docs_project["compat"]["WasmTarget"] == "0.7.1 - 0.99, 1"
 
     verifier = Snapshot._verifier_node()
     @test !occursin("experimental-wasm", string(verifier))
@@ -1260,6 +1261,74 @@ end
             @test !occursin("Dict{Symbol", frag)
             @test occursin("data-has-toc=\"1\"", frag)
             @test occursin("snap-toc-layout", frag)
+        end
+    end
+end
+
+@testset "WasmTarget v0.8.0 cyclic/recursive mutable structs & Config/Entry" begin
+    if isdefined(Snapshot._WT_MOD, :Config) && isdefined(Snapshot._WT_MOD, :Entry)
+        mod = Module(:_SnapCyclicTestMod)
+        Core.eval(mod, quote
+            mutable struct CycleNode
+                val::Int64
+                next::Union{Nothing,CycleNode}
+            end
+
+            function sum_cyclic_ring(steps::Int64)::Int64
+                a = CycleNode(Int64(10), nothing)
+                b = CycleNode(Int64(20), nothing)
+                c = CycleNode(Int64(30), nothing)
+                a.next = b
+                b.next = c
+                c.next = a # cyclic self-referential link
+                cur::Union{Nothing,CycleNode} = a
+                total = Int64(0)
+                for _ in Int64(1):steps
+                    cur === nothing && break
+                    total += cur.val
+                    cur = cur.next
+                end
+                return total
+            end
+        end)
+
+        fn = Base.invokelatest(getfield, mod, :sum_cyclic_ring)
+        expected = Base.invokelatest(fn, Int64(7)) # 10+20+30+10+20+30+10 = 130
+        @test expected == Int64(130)
+
+        bytes = Snapshot.compile_wasm_entry(
+            fn,
+            (Int64,);
+            optimize=false,
+            world=Base.get_world_counter(),
+        )
+        @test length(bytes) > 8
+        @test bytes[1:4] == UInt8[0x00, 0x61, 0x73, 0x6d]
+
+        # Execute compiled WasmGC module in NodeJS_24_jll verifier and check exact result
+        mktempdir() do dir
+            wasm_path = joinpath(dir, "cyclic.wasm")
+            js_path = joinpath(dir, "run.cjs")
+            write(wasm_path, bytes)
+            write(js_path, """
+            const fs = require('fs');
+            const bytes = fs.readFileSync(process.argv[2]);
+            (async () => {
+              const mod = await WebAssembly.compile(bytes, { builtins: ['js-string'] });
+              const imports = {};
+              for (const imp of WebAssembly.Module.imports(mod)) {
+                if (imp.module === 'wasm:js-string') continue;
+                (imports[imp.module] ||= {})[imp.name] =
+                  imp.module === 'Math' ? Math[imp.name] : (() => false);
+              }
+              const ex = (await WebAssembly.instantiate(mod, imports)).exports;
+              const got = ex.sum_cyclic_ring(7n);
+              console.log(got.toString());
+            })().catch(e => { console.error(String(e && e.stack || e)); process.exit(1); });
+            """)
+            node = Snapshot._verifier_node()
+            out = strip(read(`$node $js_path $wasm_path`, String))
+            @test parse(Int64, out) == expected
         end
     end
 end
