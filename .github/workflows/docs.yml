@@ -1,11 +1,7 @@
 name: Build and Deploy Docs
 
-# Unified pure-Julia docs pipeline (zero Python, zero stale WasmTarget git pins):
+# Unified pure-Julia docs pipeline (zero Python, GroupTherapyOrg/actions@v1.0.1):
 #   discover -> parallel hash-cached notebook export -> Therapy.jl site build -> deploy
-#
-# Once GroupTherapyOrg/actions is published, the setup, export, build, and deploy
-# blocks can call GroupTherapyOrg/actions/{setup,export-notebooks,build-site,deploy-pages}
-# directly for an even shorter workflow.
 
 on:
   push:
@@ -63,29 +59,13 @@ jobs:
           path: Snapshot.jl/_nbout
           key: snap-nbexport-v10-${{ matrix.notebook.slug }}-${{ hashFiles(format('Snapshot.jl/{0}', matrix.notebook.path)) }}-eng${{ hashFiles('Snapshot.jl/src/**', 'Snapshot.jl/assets/**', 'Snapshot.jl/docs/export_notebooks.jl', 'Snapshot.jl/Project.toml') }}-${{ inputs.force && github.run_id || 'cache' }}
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
-        with: { version: '1.12' }
-      - if: steps.cache.outputs.cache-hit != 'true'
-        uses: julia-actions/cache@d10a6fd8f31b12404a54613ebad242900567f2b9 # v2
-      - if: steps.cache.outputs.cache-hit != 'true'
-        name: Instantiate Snapshot compiler stack (WasmTarget >= 0.7)
-        working-directory: Snapshot.jl
-        run: |
-          julia --startup-file=no --project=. -e '
-            using Pkg
-            try
-              Pkg.instantiate()
-            catch
-              withenv("JULIA_PKG_SERVER" => "") do
-                any(r -> r.name == "General", Pkg.Registry.reachable_registries()) ? Pkg.Registry.update() : Pkg.Registry.add("General")
-                Pkg.resolve()
-                Pkg.instantiate()
-              end
-            end
-            wt = only(v for v in values(Pkg.dependencies()) if v.name == "WasmTarget")
-            wt.version >= v"0.7.0" || error("Snapshot v0.3 docs require WasmTarget >= 0.7.0, resolved $(wt.version)")
-            println("Snapshot export compiler: WasmTarget ", wt.version)
-          '
+        name: Setup Snapshot compiler stack (cached depot)
+        uses: GroupTherapyOrg/actions/setup@c31001cb47f387b94f23d5df21e8533217fc9207 # v1.0.1
+        with:
+          julia-version: '1.12'
+          project: Snapshot.jl
+          precompile: 'false'
+          require-packages: 'WasmTarget>=0.7.0'
       - if: steps.cache.outputs.cache-hit != 'true'
         name: Preflight bundled Node 24 verifier
         working-directory: Snapshot.jl
@@ -145,29 +125,13 @@ jobs:
           pattern: nb-*
           path: _artifacts
           merge-multiple: true
-      - uses: julia-actions/setup-julia@4c0cb0fce8556fdb04a90347310e5db8b1f98fb9 # v2
-        with: { version: '1.12' }
-      - uses: julia-actions/cache@d10a6fd8f31b12404a54613ebad242900567f2b9 # v2
-      - name: Install Julia docs deps (Therapy >= 0.4)
-        run: |
-          julia --startup-file=no --project=docs -e '
-            using Pkg
-            try
-              Pkg.instantiate()
-            catch
-              withenv("JULIA_PKG_SERVER" => "") do
-                any(r -> r.name == "General", Pkg.Registry.reachable_registries()) ? Pkg.Registry.update() : Pkg.Registry.add("General")
-                Pkg.resolve()
-                Pkg.instantiate()
-              end
-            end
-            deps = Pkg.dependencies()
-            th = only(v for v in values(deps) if v.name == "Therapy")
-            wt = only(v for v in values(deps) if v.name == "WasmTarget")
-            th.version >= v"0.4.0" || error("Snapshot docs require Therapy >= 0.4.0, resolved $(th.version)")
-            wt.version >= v"0.7.0" || error("Snapshot docs require WasmTarget >= 0.7.0, resolved $(wt.version)")
-            println("Snapshot docs stack: Therapy ", th.version, ", WasmTarget ", wt.version)
-          '
+      - name: Setup Julia docs deps and Node.js (cached depot)
+        uses: GroupTherapyOrg/actions/setup@c31001cb47f387b94f23d5df21e8533217fc9207 # v1.0.1
+        with:
+          julia-version: '1.12'
+          project: docs
+          node-version: '26'
+          require-packages: 'Therapy>=0.4.0,WasmTarget>=0.7.0'
       - name: Merge fresh exports into docs/notebooks-static (pure Julia)
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.committed_exports) }}
         run: |
@@ -196,33 +160,18 @@ jobs:
           '
       - name: Guard featured-notebook interactivity (pure Julia)
         run: julia --startup-file=no docs/verify_notebook_coverage.jl docs/notebooks-static/index.json
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - name: Build DaisyUI CSS & Therapy docs site
+        uses: GroupTherapyOrg/actions/build-site@c31001cb47f387b94f23d5df21e8533217fc9207 # v1.0.1
         with:
-          node-version: '26'
-          cache: npm
-          cache-dependency-path: docs/package-lock.json
-      - name: Build DaisyUI stylesheet (Tailwind v4)
-        working-directory: docs
-        run: |
-          npm ci
-          npm run css
-      - name: Build Therapy docs site
-        run: julia --startup-file=no --project=docs --optimize=3 docs/app.jl build
-      - uses: actions/configure-pages@1f0c5cde4bc74cd7e1254d0cb4de8d49e9068c7d # v4
-      - name: Archive GitHub Pages artifact
-        run: |
-          tar --dereference --hard-dereference \
-            --directory docs/dist \
-            -cvf "$RUNNER_TEMP/artifact.tar" \
-            --exclude=.git \
-            --exclude=.github \
-            .
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+          project: docs
+          app: docs/app.jl
+          output-dir: docs/dist
+          npm-dir: docs
+          optimize: '3'
+      - name: Upload GitHub Pages artifact
+        uses: GroupTherapyOrg/actions/deploy-pages@c31001cb47f387b94f23d5df21e8533217fc9207 # v1.0.1
         with:
-          name: github-pages
-          path: ${{ runner.temp }}/artifact.tar
-          retention-days: 1
-          if-no-files-found: error
+          path: docs/dist
 
   deploy:
     needs: build
