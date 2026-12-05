@@ -2289,6 +2289,30 @@ end
     @test occursin("dir%20with%20%23hash.islands/shim.js", toc_frag)
     toc_standalone = Snapshot.generate_therapy_html(nb_toc, mktempdir(), "a < b & c", nothing)
     @test occursin("<title>a &lt; b &amp; c</title>", toc_standalone)
+    # Static WasmMakie single-figure font hoisting into shared_fonts_path
+    font_dir = mktempdir()
+    shared_fp = joinpath(font_dir, "shared-makie-fonts.json")
+    big_faces = "[{\"family\":\"TeX Gyre Heros\",\"data\":\"" * repeat("A", 5000) * "\"}]"
+    nb_toc_first = nb_toc.cells_dict[first(nb_toc.cell_order)]
+    orig_output = nb_toc_first.output
+    try
+        nb_toc_first.output = Pluto.CellOutput(;
+            body="<canvas></canvas><script>canvas2d_load_fonts($(big_faces)).then(__draw);</script>",
+            mime=MIME("text/html"),
+        )
+        h_std = Snapshot.generate_therapy_html(nb_toc, font_dir, "f_test", nothing; shared_fonts_path=shared_fp)
+        @test isfile(shared_fp)
+        @test read(shared_fp, String) == big_faces
+        @test !occursin(repeat("A", 5000), h_std)
+        @test occursin("window.__snapLoadSharedFonts(canvas2d_load_fonts)", h_std)
+        @test occursin("\"shared-makie-fonts.json\"", h_std)
+        h_frg = Snapshot.generate_therapy_html(nb_toc, font_dir, "f_test", nothing;
+            fragment=true, assets_base="__BASE__", shared_fonts_path=shared_fp)
+        @test !occursin(repeat("A", 5000), h_frg)
+        @test occursin("\"__BASE__/shared-makie-fonts.json\"", h_frg)
+    finally
+        nb_toc_first.output = orig_output
+    end
     Pluto.SessionActions.shutdown(session, nb_toc; async=false)
 end
 
