@@ -1348,4 +1348,141 @@ end
     end
 end
 
+@testset "custom Bonds.transform_value: large sliders, infinite scalars, combine, and opaque fallback" begin
+    mktempdir() do dir
+        nb_path = joinpath(dir, "custom_bond_transforms.jl")
+        write(nb_path, """
+### A Pluto.jl notebook ###
+# v0.20.6
+
+using Markdown
+using InteractiveUtils
+
+# This Pluto notebook uses @bind for interactivity. When running this notebook outside of Pluto, the following 'mock version' of @bind gives bound variables a default value (instead of an error).
+macro bind(def, element)
+    #! format: off
+    return quote
+        local iv = try Base.loaded_modules[Base.PkgId(Base.UUID("6e696c72-6542-2067-7265-42206c756150"), "AbstractPlutoDingetjes")].Bonds.initial_value catch; b -> missing; end
+        local el = \$(esc(element))
+        global \$(esc(def)) = Core.applicable(Base.get, el) ? Base.get(el) : iv(el)
+        el
+    end
+    #! format: on
+end
+
+# ╔═╡ 11111111-1111-1111-1111-111111111101
+using AbstractPlutoDingetjes
+
+# ╔═╡ 11111111-1111-1111-1111-111111111102
+begin
+    struct MockNumberField
+        default::Float64
+    end
+    Base.show(io::IO, ::MIME"text/html", w::MockNumberField) =
+        print(io, "<input type='number' value='\$(w.default)'>")
+    AbstractPlutoDingetjes.Bonds.initial_value(w::MockNumberField) = w.default
+    AbstractPlutoDingetjes.Bonds.possible_values(::MockNumberField) =
+        AbstractPlutoDingetjes.Bonds.InfinitePossibilities()
+    AbstractPlutoDingetjes.Bonds.transform_value(::MockNumberField, x) = Float64(x)
+
+    struct MockCombine end
+    Base.show(io::IO, ::MIME"text/html", ::MockCombine) =
+        print(io, "<div><input type='range' min='1' max='100' value='10'><input type='range' min='1' max='100' value='20'></div>")
+    AbstractPlutoDingetjes.Bonds.initial_value(::MockCombine) = (a=10, b=20)
+    AbstractPlutoDingetjes.Bonds.possible_values(::MockCombine) =
+        AbstractPlutoDingetjes.Bonds.NotGiven()
+    AbstractPlutoDingetjes.Bonds.transform_value(::MockCombine, v) = (a=Int64(v[1]), b=Int64(v[2]))
+
+    struct MockDownsampledSlider
+        values::Vector{Int64}
+        default::Int64
+    end
+    Base.show(io::IO, ::MIME"text/html", w::MockDownsampledSlider) =
+        print(io, "<input type='range' min='1' max='\$(length(w.values))' value='251'>")
+    AbstractPlutoDingetjes.Bonds.initial_value(w::MockDownsampledSlider) = w.default
+    AbstractPlutoDingetjes.Bonds.possible_values(w::MockDownsampledSlider) = 1:length(w.values)
+    AbstractPlutoDingetjes.Bonds.transform_value(w::MockDownsampledSlider, i) = w.values[Int(i)]
+
+    struct Slider
+        values::UnitRange{Int64}
+        default::Int64
+    end
+    Base.show(io::IO, ::MIME"text/html", w::Slider) =
+        print(io, "<input type='range' min='1' max='\$(length(w.values))' value='11'>")
+    AbstractPlutoDingetjes.Bonds.initial_value(w::Slider) = w.default
+    AbstractPlutoDingetjes.Bonds.possible_values(w::Slider) = 1:length(w.values)
+    AbstractPlutoDingetjes.Bonds.transform_value(w::Slider, i) = w.values[Int(i)]
+
+    struct MockOpaqueInfinite end
+    Base.show(io::IO, ::MIME"text/html", ::MockOpaqueInfinite) =
+        print(io, "<input type='number' value='5'>")
+    AbstractPlutoDingetjes.Bonds.initial_value(::MockOpaqueInfinite) = 5.0
+    AbstractPlutoDingetjes.Bonds.possible_values(::MockOpaqueInfinite) =
+        AbstractPlutoDingetjes.Bonds.InfinitePossibilities()
+    AbstractPlutoDingetjes.Bonds.transform_value(::MockOpaqueInfinite, x) = Float64(x) * 2.0 + 1.0
+end
+
+# ╔═╡ 11111111-1111-1111-1111-111111111103
+@bind nf MockNumberField(3.5)
+
+# ╔═╡ 11111111-1111-1111-1111-111111111104
+nf * 2.0 + 1.0
+
+# ╔═╡ 11111111-1111-1111-1111-111111111105
+@bind cb MockCombine()
+
+# ╔═╡ 11111111-1111-1111-1111-111111111106
+cb.a + cb.b
+
+# ╔═╡ 11111111-1111-1111-1111-111111111107
+@bind ds MockDownsampledSlider(vcat(collect(0:499), collect(501:1000)), 250)
+
+# ╔═╡ 11111111-1111-1111-1111-111111111108
+ds + 10
+
+# ╔═╡ 11111111-1111-1111-1111-111111111109
+@bind big_s Slider(0:1500, 10)
+
+# ╔═╡ 11111111-1111-1111-1111-11111111110a
+big_s * 3
+
+# ╔═╡ 11111111-1111-1111-1111-11111111110b
+@bind op MockOpaqueInfinite()
+
+# ╔═╡ 11111111-1111-1111-1111-11111111110c
+op + 1.0
+
+# ╔═╡ Cell order:
+# ╠═11111111-1111-1111-1111-111111111101
+# ╠═11111111-1111-1111-1111-111111111102
+# ╠═11111111-1111-1111-1111-111111111103
+# ╠═11111111-1111-1111-1111-111111111104
+# ╠═11111111-1111-1111-1111-111111111105
+# ╠═11111111-1111-1111-1111-111111111106
+# ╠═11111111-1111-1111-1111-111111111107
+# ╠═11111111-1111-1111-1111-111111111108
+# ╠═11111111-1111-1111-1111-111111111109
+# ╠═11111111-1111-1111-1111-11111111110a
+# ╠═11111111-1111-1111-1111-11111111110b
+# ╠═11111111-1111-1111-1111-11111111110c
+""")
+        out_dir = joinpath(dir, "out")
+        Snapshot.export_notebook(nb_path; output_dir=out_dir, islands=true, verify=true)
+        ij = JSON.parsefile(joinpath(out_dir, "custom_bond_transforms.islands", "islands.json"))
+        by_bond = Dict(g["bonds"][1]["name"] => g for g in ij["groups"])
+        @test haskey(by_bond, "nf")
+        @test haskey(by_bond, "cb")
+        @test haskey(by_bond, "ds")
+        @test haskey(by_bond, "big_s")
+        # Downsampled 1000-element slider tabulates exact transform up to 1024 entries
+        ds_tf = by_bond["ds"]["bonds"][1]["transform"]
+        @test ds_tf !== nothing && length(ds_tf) == 1000
+        @test ds_tf[1] == Any[1, 0] && ds_tf[end] == Any[1000, 1000]
+        # >1024-element uniform Slider bakes linear transform into Wasm (no client table)
+        @test get(by_bond["big_s"]["bonds"][1], "transform", nothing) === nothing
+        # Truly non-identity uncompilable infinite-domain transform still degrades honestly
+        @test !haskey(by_bond, "op")
+    end
+end
+
 println("SNAPSHOT TESTS DONE")

@@ -1312,7 +1312,7 @@ function _bond_components(connections::Dict{Symbol,Vector{Symbol}})::Vector{Vect
     collect(values(comps))
 end
 
-"Inspect a bond whose domain wasn't tabulated (e.g. InfinitePossibilities or >500 items) to see if it has a custom Bonds.transform_value method and, if so, whether we can extract its raw JS wire type, initial value, probe samples, and Wasm-compilable transform."
+"Inspect a bond whose domain wasn't tabulated (e.g. InfinitePossibilities or >1024 items) to see if it has a custom Bonds.transform_value method and, if so, whether we can extract its raw JS wire type, initial value, probe samples, and Wasm-compilable transform."
 function _inspect_custom_bond_transform(session, notebook, n::Symbol)
     try
         Pluto.WorkspaceManager.eval_fetch_in_workspace((session, notebook), :(let
@@ -1325,6 +1325,66 @@ function _inspect_custom_bond_transform(session, notebook, n::Symbol)
             default_m = try which(Bonds.transform_value, (Any, Any)) catch; nothing end
             (m !== nothing && m !== default_m) || return nothing
 
+            # Many standard PlutoUI widgets define Bonds.transform_value even when it is
+            # effectively an identity on their domain (e.g. Slider(1:1:1000), NumberField())
+            # or a positional Vector -> Tuple/NamedTuple wrapper whose children are identity
+            # (e.g. PlutoUI.combine(Slider(1:100)...), which assets/shim.js already marshals
+            # natively via the "fields" descriptor). Probe empirically before rejecting.
+            if nameof(typeof(el)) !== :TransformedWidget
+                _is_id(x) = try
+                    tv = Bonds.transform_value(el, x)
+                    typeof(tv) === typeof(x) && isequal(tv, x)
+                catch
+                    false
+                end
+                iv = try Bonds.initial_value(el) catch; missing end
+                pv = try Bonds.possible_values(el) catch; nothing end
+                # 1. Large finite collection (e.g. Slider(1:1:1000)): sample across domain.
+                if pv !== nothing && !(pv isa Symbol) && !(nameof(typeof(pv)) in (:InfinitePossibilities, :NotGiven))
+                    vals = try collect(Any, pv) catch; Any[] end
+                    if !isempty(vals)
+                        idxs = length(vals) <= 5 ? collect(1:length(vals)) : unique(round.(Int, range(1, length(vals); length=5)))
+                        samples = Any[vals[i] for i in idxs]
+                        iv !== missing && push!(samples, iv)
+                        all(_is_id, samples) && return nothing
+                    end
+                end
+                # 2. Infinite-domain scalar (e.g. NumberField()): probe initial + typed samples.
+                if iv !== missing
+                    probes = if iv isa AbstractFloat
+                        Any[iv, zero(iv), one(iv), convert(typeof(iv), 1.5), convert(typeof(iv), -2.25)]
+                    elseif iv isa Integer && !(iv isa Bool)
+                        Any[iv, zero(iv), one(iv), convert(typeof(iv), 2)]
+                    elseif iv isa Bool
+                        Any[false, true]
+                    elseif iv isa AbstractString
+                        Any[iv, "", "snapshot_probe"]
+                    else
+                        Any[]
+                    end
+                    if !isempty(probes) && all(_is_id, probes)
+                        return nothing
+                    end
+                    # 3. Positional Vector -> Tuple/NamedTuple wrapper (e.g. PlutoUI.combine):
+                    #    assets/shim.js's "fields" marshaler maps JS arrays positionally into
+                    #    NamedTuple/Tuple structs, so pass through iff every child is identity.
+                    if iv isa Union{Tuple, NamedTuple} && !isempty(iv)
+                        raw0 = collect(Any, values(iv))
+                        raw1 = Any[x isa Bool ? !x : (x isa Integer ? x + one(x) : (x isa AbstractFloat ? x + convert(typeof(x), 1.5) : x)) for x in raw0]
+                        _fields_id(raw) = try
+                            tv = Bonds.transform_value(el, raw)
+                            tv isa typeof(iv) && length(tv) == length(raw) &&
+                                all(((a, b),) -> typeof(a) === typeof(b) && isequal(a, b), zip(values(tv), raw))
+                        catch
+                            false
+                        end
+                        if _fields_id(raw0) && _fields_id(raw1)
+                            return nothing
+                        end
+                    end
+                end
+            end
+
             cur = el
             n_layers = 0
             while nameof(typeof(cur)) === :TransformedWidget && hasproperty(cur, :x) && hasproperty(cur, :transform)
@@ -1335,6 +1395,7 @@ function _inspect_custom_bond_transform(session, notebook, n::Symbol)
             inner_kind = :unknown
             raw_initial = nothing
             raw_samples = nothing
+            slider_range = nothing
             if inner_name === :_ImgCoordinatePicker && hasproperty(cur, :default)
                 inner_kind = :img_coord_picker
                 d = getproperty(cur, :default)
@@ -1349,6 +1410,37 @@ function _inspect_custom_bond_transform(session, notebook, n::Symbol)
                     Float64[w, h, 0.8 * w, 0.35 * h],
                     Float64[w, h, 0.35 * w, 0.75 * h],
                 ]
+            elseif inner_name === :Slider && hasproperty(cur, :values) && getproperty(cur, :values) isa AbstractVector
+                r = getproperty(cur, :values)
+                r_len = length(r)
+                if r_len >= 1 && first(r) isa Real
+                    r_first = first(r)
+                    r_T = eltype(r)
+                    r_step = if r isa AbstractRange
+                        step(r)
+                    elseif r_len == 1
+                        zero(r_first)
+                    else
+                        r[2] - r[1]
+                    end
+                    if r_step isa Real
+                        iv_val = try Bonds.initial_value(cur) catch; missing end
+                        idx0 = iv_val === missing ? 1 : something(findfirst(x -> isequal(x, iv_val), r), 1)
+                        idxs = unique(Int64[idx0, 1, clamp(r_len ÷ 2, 1, r_len), r_len])
+                        # For materialized Vectors, verify exact uniformity across all entries before emitting linear formula.
+                        uniform = (r isa AbstractRange) || all(i -> isequal(r[i], convert(r_T, r_first + (i - 1) * r_step)), 1:r_len)
+                        ok_lin = uniform && all(idxs) do i
+                            tv = try Bonds.transform_value(cur, i) catch; missing end
+                            tv !== missing && isequal(tv, convert(r_T, r_first + (i - 1) * r_step))
+                        end
+                        if ok_lin
+                            inner_kind = :slider_range
+                            raw_initial = Int64(idx0)
+                            raw_samples = Any[i for i in idxs]
+                            slider_range = (first=r_first, step=r_step, len=Int64(r_len))
+                        end
+                    end
+                end
             else
                 inner_m = try which(Bonds.transform_value, (typeof(cur), Any)) catch; nothing end
                 if n_layers > 0 && inner_m === default_m
@@ -1373,7 +1465,8 @@ function _inspect_custom_bond_transform(session, notebook, n::Symbol)
                 end
             end
             (has_custom=true, n_layers=n_layers, inner_kind=inner_kind,
-             el_type=string(typeof(el)), raw_initial=raw_initial, raw_samples=raw_samples)
+             el_type=string(typeof(el)), raw_initial=raw_initial, raw_samples=raw_samples,
+             slider_range=slider_range)
         end))
     catch
         nothing
@@ -1388,6 +1481,24 @@ function _build_bond_transform_preamble(
     observed_type::DataType,
     import_index,
 )
+    fn_sym = Symbol("_snap_bond_tf_", n)
+    raw_T = typeof(info.raw_initial)
+    pre = Expr[]
+
+    # Pure range-backed Slider with no TransformedWidget wrapper needs only literal
+    # range parameters — no widget expression lookup required (works inside @htl/md).
+    if info.inner_kind === :slider_range && info.n_layers == 0 && info.slider_range !== nothing
+        sr = info.slider_range
+        r_first = sr.first
+        r_step = sr.step
+        r_len = sr.len
+        push!(pre, :(function $fn_sym(raw::$raw_T)::$observed_type
+            local _i = raw < 1 ? Int64(1) : (raw > $r_len ? Int64($r_len) : Int64(raw))
+            return convert($observed_type, $r_first + (_i - Int64(1)) * $r_step)
+        end))
+        return (fn_sym=fn_sym, preamble=pre)
+    end
+
     bcells = PlutoDependencyExplorer.where_assigned(topology, Set([n]))
     isempty(bcells) && return nothing
     bcell = bcells[1]
@@ -1396,7 +1507,6 @@ function _build_bond_transform_preamble(
     wexpr = _find_bind_widget_expr(bex, n)
     wexpr === nothing && return nothing
 
-    pre = Expr[]
     unresolved = _unresolved_references(topology, bcell)
     direct_providers = Set{Symbol}()
     for entry in import_index
@@ -1415,8 +1525,6 @@ function _build_bond_transform_preamble(
     el_sym = Symbol("_snap_tf_el_", n)
     chain_sym = Symbol("_snap_tf_chain_", n)
     cc_sym = Symbol("_snap_cc_ctor_", n)
-    fn_sym = Symbol("_snap_bond_tf_", n)
-    raw_T = typeof(info.raw_initial)
 
     push!(pre, :(const $el_sym = $wexpr))
     if info.inner_kind === :img_coord_picker
@@ -1448,6 +1556,14 @@ function _build_bond_transform_preamble(
     cur_var = :raw
     if info.inner_kind === :img_coord_picker
         push!(body_stmts, :(local _v0 = $cc_sym(raw[1], raw[2], raw[3], raw[4])))
+        cur_var = :_v0
+    elseif info.inner_kind === :slider_range && info.slider_range !== nothing
+        sr = info.slider_range
+        r_first = sr.first
+        r_step = sr.step
+        r_len = sr.len
+        push!(body_stmts, :(local _i = raw < 1 ? Int64(1) : (raw > $r_len ? Int64($r_len) : Int64(raw))))
+        push!(body_stmts, :(local _v0 = $r_first + (_i - Int64(1)) * $r_step))
         cur_var = :_v0
     end
     for k in 1:info.n_layers
@@ -1565,7 +1681,7 @@ function extract_groups(
                 end
                 (pv isa Symbol || pv === nothing) || (raw_domain = collect(Any, pv))
             end
-            if raw_domain !== nothing && length(raw_domain) <= 500
+            if raw_domain !== nothing && length(raw_domain) <= 1024
                 transformed = try
                     Pluto.WorkspaceManager.eval_fetch_in_workspace((session, notebook),
                         :(map(r -> Main.PlutoRunner.transform_bond_value($(QuoteNode(n)), r), $(raw_domain))))
@@ -1602,12 +1718,12 @@ function extract_groups(
             end
             # INFINITE-DOMAIN / NON-TABULATED TRANSFORM: when finite tabulation
             # did not run (e.g. InfinitePossibilities like ImageCoordinatePicker
-            # or >500-item TransformedWidget), inspect the registered widget so we
+            # or >1024-item TransformedWidget), inspect the registered widget so we
             # never silently pass raw JS values into a transformed Julia struct.
-            if (raw_domain === nothing || length(raw_domain) > 500) && bond_transform === nothing && bake === nothing && isempty(reasons)
+            if (raw_domain === nothing || length(raw_domain) > 1024) && bond_transform === nothing && bake === nothing && isempty(reasons)
                 ct = _inspect_custom_bond_transform(session, notebook, n)
                 if ct !== nothing && ct.has_custom
-                    built = (ct.inner_kind in (:img_coord_picker, :identity) &&
+                    built = (ct.inner_kind in (:img_coord_picker, :slider_range, :identity) &&
                              ct.raw_initial !== nothing &&
                              bridge_args_supported(typeof(ct.raw_initial))) ?
                         _build_bond_transform_preamble(topology, n, ct, typeof(v), import_index) :
