@@ -109,7 +109,11 @@ const canvas_state = async () => page.locator(canvas_sel).evaluate((cv) => {
     }
 })
 
-// Move the bond → the figure cell must paint into a stable visible canvas.
+// Wait for initial load render if already started, then record its frame counter
+// before moving to n=5 so we wait for n=5's own presentation commit (not initial n=2).
+const beforeMove5 = await page.locator(canvas_sel)
+    .evaluate((cv) => Number(cv?.dataset.wasmmakieFrame || 0))
+    .catch(() => 0)
 await move(5)
 try {
     await page.waitForSelector(canvas_sel, { timeout: 30_000 })
@@ -118,7 +122,14 @@ try {
     console.error("figure output: " + await page.locator(`#out-${FIG_CELL}`).innerHTML().catch(() => "<missing>"))
     throw e
 }
-await page.waitForFunction((sel) => document.querySelector(sel)?.dataset.wasmmakieDone === "1", canvas_sel)
+await page.waitForFunction(
+    ([sel, prev]) => {
+        const cv = document.querySelector(sel)
+        return cv?.dataset.wasmmakieDone === "1" && Number(cv?.dataset.wasmmakieFrame || 0) > prev
+    },
+    [canvas_sel, beforeMove5],
+    { timeout: 30_000 },
+)
 await page.locator(canvas_sel).evaluate((cv) => {
     window.__wasmmakieCanvas = cv
     window.__wasmmakieRemoved = 0

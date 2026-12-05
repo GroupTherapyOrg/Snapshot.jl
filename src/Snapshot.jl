@@ -39,6 +39,40 @@ import NodeJS_24_jll
 # user's ambient Node.
 _verifier_node() = `$(NodeJS_24_jll.node())`
 
+function _verifier_timeout_seconds()::Float64
+    raw = get(ENV, "SNAPSHOT_VERIFIER_TIMEOUT", "30")
+    v = tryparse(Float64, raw)
+    return (v !== nothing && isfinite(v) && v > 0) ? v : 30.0
+end
+
+function _run_node_with_timeout(cmd::Cmd; timeout::Real=_verifier_timeout_seconds())
+    out = Pipe()
+    err = Pipe()
+    proc = run(pipeline(cmd; stdout=out, stderr=err); wait=false)
+    close(out.in)
+    close(err.in)
+    out_task = @async read(out, String)
+    err_task = @async read(err, String)
+    timed_out = Ref(false)
+    timer = Timer(Float64(timeout)) do _
+        if process_running(proc)
+            timed_out[] = true
+            try
+                kill(proc)
+            catch
+            end
+        end
+    end
+    wait(proc)
+    close(timer)
+    stdout_str = try fetch(out_task) catch; "" end
+    stderr_str = try fetch(err_task) catch; "" end
+    if timed_out[]
+        return (ok=false, timed_out=true, stdout=stdout_str, stderr="verifier subprocess timed out after $(timeout)s")
+    end
+    return (ok=success(proc), timed_out=false, stdout=stdout_str, stderr=stderr_str)
+end
+
 include("types.jl")
 include("analysis.jl")
 include("run_bonds.jl")
@@ -54,7 +88,7 @@ include("cache.jl")
 
 export export_notebook, generate_wasm_islands, inject_islands_script
 export extract_groups, compile_group, differential_oracle, write_island_assets
-export ExtractedGroup, CompiledIsland, OracleResult, RunningNotebook
+export ExtractedGroup, CompiledIsland, OracleResult, RunningNotebook, InvalidFallbackBondSelection
 export bound_variable_connections_graph
 export WasmPlatformSpec, WasmTargetMeta, wasm_platform_triplet
 export snapshot_engine_fingerprint, notebook_export_cache_key

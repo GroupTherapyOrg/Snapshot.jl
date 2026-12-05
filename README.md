@@ -61,11 +61,12 @@ portable = export_notebook("notebook.jl"; single_file=true)
 This format trades a larger HTML file for the simplest handoff: copy, upload,
 or double-click that one file. It is useful for email attachments, downloadable
 examples, and platforms that accept active HTML. It is not the preferred web
-deployment format: base64 makes binary assets roughly one third larger, every
-page load downloads the complete document again, and individual WASM files
-cannot be cached. Some learning-management systems also sanitize scripts or
-disallow WebAssembly; `single_file=true` cannot override the host's security
-policy. Use the ordinary directory export for a website.
+deployment format: binary Wasm modules are embedded once with base64 inside a
+single `<script type="application/json">` asset registry, every page load
+downloads the complete document again, and individual WASM files cannot be
+cached. Some learning-management systems also sanitize scripts or disallow
+WebAssembly; `single_file=true` cannot override the host's security policy. Use
+the ordinary directory export for a website.
 
 ### Publishing with Therapy
 
@@ -197,13 +198,16 @@ The shared pipeline is:
    reproduce byte-exactly under Node, and a **differential oracle** re-runs the
    notebook on sampled bond values and compares against the wasm. Mismatching
    cells don't ship.
-3. **In the browser** — a small shim intercepts `fetch` and answers Pluto's
-   standard slider-server protocol locally from the wasm. The stock Pluto
-   frontend is untouched; slider moves are local WASM calls.
-4. **Honest fallbacks** — cells whose bond group can't compile keep their
+3. **In the browser** -- lean exports drive Wasm islands directly from HTML
+   controls with lazy below-the-fold loading (`IntersectionObserver`) and dirty-group
+   updates (preserving unrelated cell state); classic exports (`therapy=false`)
+   install a ref-counted `fetch` router to answer Pluto's standard slider-server
+   protocol locally from Wasm. Requires WasmGC and JS string builtins
+   (Chrome/Edge 130+, Firefox 134+, Safari 26.2+).
+4. **Honest fallbacks** -- cells whose bond group can't compile keep their
    original content and are decorated with a Pluto-native `!!! warning`
-   admonition explaining exactly why (expandable reasons). Partial islands are
-   fine: compiled cells update live, failed cells warn.
+   admonition explaining why (expandable reasons, scrubbed of host filesystem
+   paths). Partial islands update compiled cells live and warn per failed cell.
 
 ### Interactive canvas frame contract
 
@@ -249,8 +253,10 @@ groups are interactive after all.
 
 ## Status
 
-Pre-1.0 alpha, currently open for small-community testing. Snapshot is available
-from Julia's General registry. The featured-notebook gallery in the
+`Snapshot` `0.3.3` supports Julia 1.12 and 1.13 (`~1.12, ~1.13`) and is available
+from Julia's General registry (with default `optimize=:size` Wasm optimization,
+Node 24 verification via `NodeJS_24_jll`, shared font deduplication, and
+per-cell differential verification). The featured-notebook gallery in the
 [docs](https://grouptherapyorg.github.io/Snapshot.jl/) shows which notebooks
 ship how many islands, and lists the reason for every cell that falls back to
 static. Coverage grows with

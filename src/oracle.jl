@@ -30,7 +30,29 @@ end
 # Sampling
 # ─────────────────────────────────────────────────────────────────────────────
 
-"Draw up to `n` random bond-value combinations from finite possible_values."
+function _bounded_collect(iter, cap::Int=10_000)::Vector{Any}
+    sz = Base.IteratorSize(iter)
+    if iter isa AbstractVector && sz isa Union{Base.HasLength,Base.HasShape}
+        n = length(iter)
+        if n > cap
+            idxs = round.(Int, range(firstindex(iter), lastindex(iter); length=cap))
+            return Any[iter[i] for i in idxs]
+        end
+        return Any[iter[i] for i in eachindex(iter)]
+    end
+    out = Any[]
+    if sz isa Union{Base.HasLength,Base.HasShape}
+        sizehint!(out, min(length(iter), cap))
+    end
+    for x in iter
+        length(out) >= cap && break
+        push!(out, x)
+    end
+    return out
+end
+
+"Draw up to `n` random bond-value combinations from finite possible_values,
+sampling without replacement when the Cartesian product has at least `n` elements."
 function _sample_combinations(
     session::Pluto.ServerSession,
     notebook::Pluto.Notebook,
@@ -47,12 +69,31 @@ function _sample_combinations(
             return "possible_bond_values($(name)) failed: $(typeof(e))"
         end
         result isa Symbol && return "possible_bond_values($(name)) → $(result)"
-        vals = collect(Any, result)
+        vals = _bounded_collect(result, 10_000)
         isempty(vals) && return "possible_bond_values($(name)) is empty"
-        length(vals) > 10_000 && (vals = vals[1:10_000])  # don't materialize huge domains
         push!(domains, vals)
     end
-    [Any[rand(rng, d) for d in domains] for _ in 1:n]
+    n <= 0 && return Vector{Any}[]
+    total = prod(BigInt(length(d)) for d in domains; init=BigInt(1))
+    if total <= BigInt(n)
+        combos = Vector{Any}[]
+        for tup in Iterators.product(domains...)
+            push!(combos, Any[tup...])
+        end
+        return combos
+    end
+    combos = Vector{Any}[]
+    seen = Set{Vector{Int}}()
+    attempts = 0
+    max_attempts = max(n * 16, 128)
+    while length(combos) < n && attempts < max_attempts
+        attempts += 1
+        idxs = Int[rand(rng, 1:length(d)) for d in domains]
+        idxs in seen && continue
+        push!(seen, idxs)
+        push!(combos, Any[domains[j][idxs[j]] for j in eachindex(domains)])
+    end
+    return combos
 end
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -73,11 +114,29 @@ function _native_bodies(
     result = run_bonds_get_patches(session, run, bonds, nothing)
     result === nothing && return "run_bonds_get_patches returned nothing"
     bodies = Dict{String,Any}()
+    state_crs = hasproperty(result, :state) && result.state isa AbstractDict ?
+        get(result.state, "cell_results", nothing) : nothing
+    if state_crs isa AbstractDict
+        for p in g.cell_plans
+            cid = string(p.cell_id)
+            cr = get(state_crs, p.cell_id, nothing)
+            cr === nothing && (cr = get(state_crs, cid, nothing))
+            cr isa AbstractDict || continue
+            body = try
+                cr["output"]["body"]
+            catch
+                nothing
+            end
+            (body isa String || body isa AbstractDict || body isa AbstractVector{UInt8}) &&
+                (bodies[cid] = body)
+        end
+    end
     for patch in result.patches
         patch isa Pluto.Firebasey.ReplacePatch || continue
         p = patch.path
         (length(p) == 4 && p[1] == "cell_results" && p[3] == "output" && p[4] == "body") || continue
-        (patch.value isa String || patch.value isa AbstractDict) && (bodies[string(p[2])] = patch.value)
+        (patch.value isa String || patch.value isa AbstractDict || patch.value isa AbstractVector{UInt8}) &&
+            (bodies[string(p[2])] = patch.value)
     end
     bodies
 end
@@ -147,29 +206,7 @@ function _wasm_bodies(
       const imports = {};
       // canvas recorder (mirrors WasmMakie's wasm_stream_check.js): wrap the
       // group's OWN glue against a mock ctx so glue-side state still runs
-      const GLUE = $(island.canvas_glue === nothing ? "null" : JSON.json(island.canvas_glue));
-      const stream = [];
-      let canvas2d = null;
-      if (GLUE) {
-        globalThis.ImageData = class { constructor(d, w, h) { this.data = d; this.width = w; this.height = h; } };
-        const absorber = new Proxy(function(){}, { get(t,p){ if (p===Symbol.toPrimitive) return ()=>0; return absorber; }, apply(){ return absorber; }, set(){ return true; } });
-        const measureResult = new Proxy({}, { get: () => 0 });
-        const mockCtx = new Proxy({}, {
-          get(t, prop) {
-            if (prop === 'getContext') return undefined;
-            if (prop === 'measureText') return () => measureResult;
-            if (prop === 'canvas') return { width: 640, height: 480 };
-            return (...a) => absorber;
-          },
-          set() { return true; },
-        });
-        globalThis.OffscreenCanvas = class { constructor(){} getContext(){ return mockCtx; } };
-        const base = new Function(GLUE + '\\nreturn canvas2d_imports;')()(mockCtx);
-        canvas2d = {};
-        for (const k of Object.keys(base)) {
-          canvas2d[k] = (...args) => { stream.push({ op: k, args: args.map(a => typeof a === 'bigint' ? Number(a) : a) }); return base[k](...args); };
-        }
-      }
+      $(_canvas_recorder_js(island.canvas_glue))
       for (const imp of WebAssembly.Module.imports(mod)) {
         if (imp.module === 'wasm:js-string') continue;
         (imports[imp.module] ||= {})[imp.name] =
@@ -197,13 +234,10 @@ function _wasm_bodies(
         js_path = joinpath(dir, "oracle.cjs")
         write(wasm_path, island.bytes)
         write(js_path, script)
-        out = IOBuffer(); errio = IOBuffer()
-        # Use Snapshot's pinned verifier runtime, never an ambient Node whose
-        # WasmGC feature set varies by user machine.
         node = _verifier_node()
-        ok = success(pipeline(`$node $js_path $wasm_path`; stdout=out, stderr=errio))
-        ok || return "node failed: $(String(take!(errio))[1:min(end, 300)])"
-        raw = JSON.parse(String(take!(out)))
+        res = _run_node_with_timeout(`$node $js_path $wasm_path`)
+        res.ok || return "node failed: $(_scrub_diagnostic_text(res.stderr)[1:min(end, 300)])"
+        raw = JSON.parse(res.stdout)
         [Dict{String,Any}(k => v for (k, v) in sample) for sample in raw]
     end
 end
@@ -332,22 +366,45 @@ function differential_oracle(
                 continue
             end
             real = get(native, c.cell_id, nothing)
-            # native may omit a cell whose body didn't change vs current state;
-            # only compare when ground truth is present
+            if real === nothing && !g.synthetic_initials
+                crs = get(original_state, "cell_results", nothing)
+                if crs isa AbstractDict
+                    cr = try
+                        haskey(crs, c.cell_id) ? crs[c.cell_id] :
+                        haskey(crs, Base.UUID(c.cell_id)) ? crs[Base.UUID(c.cell_id)] : nothing
+                    catch
+                        nothing
+                    end
+                    if cr isa AbstractDict
+                        real = try
+                            cr["output"]["body"]
+                        catch
+                            nothing
+                        end
+                    end
+                end
+            end
             real === nothing && continue
             if c.kind == "canvas"
-                host = _host_stream(real)
-                if host === nothing
-                    diag = real isa AbstractDict ?
-                        "native cell errored: $(something(get(real, :msg, nothing), get(real, "msg", nothing), Some("?")))" :
-                        real isa AbstractString ?
-                        "no replayCommands in native body (len=$(length(real)))" :
-                        "native body type $(typeof(real))"
-                    failed_cells[c.cell_id] =
-                        "canvas oracle: no host stream at $(g.bond_names)=$(combo) — $(diag)"
-                elseif !_stream_match(host, r["body"])
-                    failed_cells[c.cell_id] =
-                        "canvas stream mismatch at $(g.bond_names)=$(combo): host $(length(host)) ops vs wasm $(length(r["body"])) ops, first diff at op $(_stream_diff_at(host, r["body"]))"
+                if real isa AbstractVector{UInt8}
+                    png_info = _decode_png_node(real)
+                    err = _verify_image_stream(png_info, r["body"])
+                    err === nothing || (failed_cells[c.cell_id] =
+                        "image/png oracle mismatch at $(g.bond_names)=$(combo): $(err)")
+                else
+                    host = _host_stream(real)
+                    if host === nothing
+                        diag = real isa AbstractDict ?
+                            "native cell errored: $(something(get(real, :msg, nothing), get(real, "msg", nothing), Some("?")))" :
+                            real isa AbstractString ?
+                            "no replayCommands in native body (len=$(length(real)))" :
+                            "native body type $(typeof(real))"
+                        failed_cells[c.cell_id] =
+                            "canvas oracle: no host stream at $(g.bond_names)=$(combo) — $(diag)"
+                    elseif !_stream_match(host, r["body"])
+                        failed_cells[c.cell_id] =
+                            "canvas stream mismatch at $(g.bond_names)=$(combo): host $(length(host)) ops vs wasm $(length(r["body"])) ops, first diff at op $(_stream_diff_at(host, r["body"]))"
+                    end
                 end
             elseif !_body_match(real, r["body"])
                 failed_cells[c.cell_id] =

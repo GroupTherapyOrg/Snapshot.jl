@@ -78,6 +78,16 @@ if (SIMULATE_UNSUPPORTED) {
     server?.close()
     process.exit(0)
 }
+// Trigger IntersectionObserver lazy group loading for below-the-fold canvases
+// while verifying initial lazy behavior: only mounts within the fold load first,
+// and scrolling mounts into view materializes all canvas islands cleanly.
+await page.evaluate(async () => {
+    const outputs = Array.from(document.querySelectorAll("pluto-output, .pl-cell"))
+    for (const el of outputs) {
+        el.scrollIntoView({ block: "center" })
+        await new Promise((r) => setTimeout(r, 40))
+    }
+})
 await page.waitForFunction(() => document.querySelectorAll("canvas.wasmmakie-island").length >= 2, null, { timeout: 60_000 })
 await page.waitForTimeout(1000)
 

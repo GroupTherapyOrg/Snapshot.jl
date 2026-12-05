@@ -29,28 +29,11 @@ mkpath(OUT)
 pattern = isempty(ARGS) ? "" : ARGS[1]
 force = get(ENV, "FORCE_NB_REBUILD", "0") == "1"
 
-# A notebook-only cache key leaves committed exports stale whenever Snapshot's
-# renderer, Pluto CSS bridge, or theme tokens change. Bind the cache to every
-# presentation input that materially shapes generated HTML/CSS; package/compiler
-# changes flow through Project.toml plus the resolved direct-dependency fingerprint.
-const EXPORTER_INPUTS = [
-    joinpath(@__DIR__, "..", "Project.toml"),
-    joinpath(@__DIR__, "..", "src", "exporter.jl"),
-    joinpath(@__DIR__, "..", "src", "pluto_css.jl"),
-    joinpath(@__DIR__, "..", "assets", "pluto-base.css"),
-    joinpath(@__DIR__, "..", "assets", "classic-themes.css"),
-    joinpath(@__DIR__, "..", "assets", "shim.js"),
-]
-const DIRECT_DEPENDENCY_FINGERPRINT = join(sort([
-    string(info.name, '=', info.version, ':', something(info.tree_hash, info.git_revision, "path"))
-    for info in values(Pkg.dependencies()) if info.is_direct_dep
-]), '\n')
-const EXPORTER_HASH = bytes2hex(sha256(string(
-    join((read(p, String) for p in EXPORTER_INPUTS), "\0"),
-    '\0', DIRECT_DEPENDENCY_FINGERPRINT,
-)))
+# Bind the docs build cache directly to Snapshot's self-validating engine
+# fingerprint (covering Julia version, Project.toml, src/, assets/, and resolved
+# direct dependency tree hashes) plus the notebook source.
 export_cache_hash(src::AbstractString) =
-    bytes2hex(sha256(string(src, '\0', EXPORTER_HASH)))
+    bytes2hex(sha256(string(src, '\0', Snapshot.snapshot_engine_fingerprint())))
 
 old_index = isfile(INDEX) ? Dict(e["slug"] => e for e in JSON.parsefile(INDEX)) : Dict()
 
@@ -155,7 +138,8 @@ for (i, (path, slug)) in enumerate(jobs)
         # assets_base placeholder is rewritten to "<base>/notebooks-static" at serve.
         Snapshot.export_notebook(path; output_dir=OUT, theme_picker=false,
             fragment=true, fragment_dependencies=:host,
-            assets_base="__PI_ASSETS_BASE__")
+            assets_base="__PI_ASSETS_BASE__",
+            shared_fonts_path=joinpath(OUT, "shared-makie-fonts.json"))
         isfile(joinpath(OUT, html_name)) || error("export produced no HTML (notebook failed to run?)")
         # island (group) + accurate cell-level counts from the export's report/coverage
         apply_counts!(entry, read_counts(slug))

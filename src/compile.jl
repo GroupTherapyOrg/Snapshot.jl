@@ -174,7 +174,7 @@ function compile_group(
                 Core.eval(sandbox, pre)
             end
         catch e
-            return fail("preamble eval failed: $(sprint(showerror, e)[1:min(end, 300)])")
+            return fail("preamble eval failed: $(_scrub_diagnostic_text(sprint(showerror, e))[1:min(end, 300)])")
         end
 
         # Per-cell: eval + probe-compile individually; survivors enter final assembly
@@ -188,7 +188,7 @@ function compile_group(
             f = try
                 Core.eval(sandbox, p.fn_expr)
             catch e
-                cellfail!(p.cell_id, "sandbox eval failed: $(sprint(showerror, e)[1:min(end, 200)])")
+                cellfail!(p.cell_id, "sandbox eval failed: $(_scrub_diagnostic_text(sprint(showerror, e))[1:min(end, 200)])")
                 continue
             end
 
@@ -243,7 +243,7 @@ function compile_group(
                 )
             catch e
                 cellfail!(p.cell_id,
-                    "$(kind === :canvas ? "canvas render" : "WasmTarget") compile failed: $(sprint(showerror, e)[1:min(end, 1200)])";
+                    "$(kind === :canvas ? "canvas render" : "WasmTarget") compile failed: $(_scrub_diagnostic_text(sprint(showerror, e))[1:min(end, 1200)])";
                     diag=classify_compiler_error(e))
                 continue
             end
@@ -286,7 +286,7 @@ function compile_group(
                 world=Base.get_world_counter(),
             )
         catch e
-            return fail("module assembly failed: $(sprint(showerror, e)[1:min(end, 400)])")
+            return fail("module assembly failed: $(_scrub_diagnostic_text(sprint(showerror, e))[1:min(end, 400)])")
         end
 
         target_meta = WasmTargetMeta(; host_modules=host_mods)
@@ -305,7 +305,7 @@ function compile_group(
                 canvas_wm === :island_img ? IMG_GLUE_JS :
                 String(Base.invokelatest(getfield(canvas_wm, :js_glue))),
             canvas_fonts=canvas_wm === nothing ? nothing :
-                canvas_wm === :island_img ? "[]" :
+                canvas_wm === :island_img ? nothing :
                 String(Base.invokelatest(getfield(canvas_wm, :font_faces_json))),
             target_meta=target_meta)
 
@@ -502,6 +502,196 @@ end
 _dget(d::AbstractDict, k::String) = haskey(d, k) ? d[k] : d[Symbol(k)]
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Shared canvas recorder & PNG verification helpers (compile.jl + oracle.jl)
+# ─────────────────────────────────────────────────────────────────────────────
+
+function _canvas_recorder_js(canvas_glue::Union{Nothing,AbstractString})
+    glue_json = canvas_glue === nothing ? "null" : JSON.json(canvas_glue)
+    return """
+      const GLUE = $(glue_json);
+      const stream = [];
+      let canvas2d = null;
+      if (GLUE) {
+        globalThis.ImageData = class { constructor(d, w, h) { this.data = d; this.width = w; this.height = h; } };
+        const absorber = new Proxy(function(){}, { get(t,p){ if (p===Symbol.toPrimitive) return ()=>0; return absorber; }, apply(){ return absorber; }, set(){ return true; } });
+        const measureResult = new Proxy({}, { get: () => 0 });
+        const mockCtx = new Proxy({}, {
+          get(t, prop) {
+            if (prop === 'getContext') return undefined;
+            if (prop === 'measureText') return () => measureResult;
+            if (prop === 'canvas') return { width: 640, height: 480 };
+            return (...a) => absorber;
+          },
+          set() { return true; },
+        });
+        globalThis.OffscreenCanvas = class { constructor(){} getContext(){ return mockCtx; } };
+        const base = new Function(GLUE + '\\nreturn canvas2d_imports;')()(mockCtx);
+        canvas2d = {};
+        for (const k of Object.keys(base)) {
+          canvas2d[k] = (...args) => { stream.push({ op: k, args: args.map(a => typeof a === 'bigint' ? Number(a) : a) }); return base[k](...args); };
+        }
+      }
+    """
+end
+
+const _PNG_DECODE_JS = raw"""
+const _zlib = require('zlib');
+const _paeth = (a, b, c) => {
+  const p = a + b - c;
+  const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+  return (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+};
+const decodePngRgba = (buf) => {
+  if (!buf || buf.length < 33 || buf.readUInt32BE(0) !== 0x89504e47 || buf.readUInt32BE(4) !== 0x0d0a1a0a) {
+    return null;
+  }
+  let pos = 8, w = 0, h = 0, bitDepth = 0, colorType = 0, interlace = 0;
+  let plte = null, trns = null;
+  const idats = [];
+  while (pos + 12 <= buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString('ascii', pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    pos += 12 + len;
+    if (type === 'IHDR') {
+      w = data.readUInt32BE(0);
+      h = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+      interlace = data[12];
+    } else if (type === 'PLTE') {
+      plte = data;
+    } else if (type === 'tRNS') {
+      trns = data;
+    } else if (type === 'IDAT') {
+      idats.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+  }
+  if (!w || !h || interlace !== 0 || !idats.length) return null;
+  if (bitDepth !== 8 && bitDepth !== 16) return null;
+  const channels = colorType === 0 ? 1 : colorType === 2 ? 3 : colorType === 3 ? 1 : colorType === 4 ? 2 : colorType === 6 ? 4 : 0;
+  if (!channels) return null;
+  const bpp = (bitDepth / 8) * channels;
+  const stride = w * bpp;
+  const raw = _zlib.inflateSync(Buffer.concat(idats));
+  if (raw.length < h * (stride + 1)) return null;
+  const recon = Buffer.allocUnsafe(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    const rowIn = y * (stride + 1) + 1;
+    const rowOut = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const src = raw[rowIn + x];
+      const a = x >= bpp ? recon[rowOut + x - bpp] : 0;
+      const b = y > 0 ? recon[rowOut - stride + x] : 0;
+      const c = (x >= bpp && y > 0) ? recon[rowOut - stride + x - bpp] : 0;
+      let val = src;
+      if (f === 1) val = (src + a) & 0xff;
+      else if (f === 2) val = (src + b) & 0xff;
+      else if (f === 3) val = (src + ((a + b) >> 1)) & 0xff;
+      else if (f === 4) val = (src + _paeth(a, b, c)) & 0xff;
+      recon[rowOut + x] = val;
+    }
+  }
+  const rgba = new Array(w * h * 4);
+  const scale = (idx) => bitDepth === 16 ? Math.round(recon.readUInt16BE(idx * 2) / 257) : recon[idx];
+  for (let i = 0; i < w * h; i++) {
+    const base = i * channels;
+    const o = i * 4;
+    if (colorType === 0) {
+      const g = scale(base);
+      rgba[o] = g; rgba[o + 1] = g; rgba[o + 2] = g; rgba[o + 3] = 255;
+    } else if (colorType === 2) {
+      rgba[o] = scale(base); rgba[o + 1] = scale(base + 1); rgba[o + 2] = scale(base + 2); rgba[o + 3] = 255;
+    } else if (colorType === 3) {
+      const pi = recon[base];
+      rgba[o] = plte ? plte[pi * 3] : 0;
+      rgba[o + 1] = plte ? plte[pi * 3 + 1] : 0;
+      rgba[o + 2] = plte ? plte[pi * 3 + 2] : 0;
+      rgba[o + 3] = (trns && pi < trns.length) ? trns[pi] : 255;
+    } else if (colorType === 4) {
+      const g = scale(base);
+      rgba[o] = g; rgba[o + 1] = g; rgba[o + 2] = g; rgba[o + 3] = scale(base + 1);
+    } else {
+      rgba[o] = scale(base); rgba[o + 1] = scale(base + 1); rgba[o + 2] = scale(base + 2); rgba[o + 3] = scale(base + 3);
+    }
+  }
+  return { w, h, rgba };
+};
+"""
+
+function _decode_png_node(png_bytes::AbstractVector{UInt8})
+    mktempdir() do dir
+        png_path = joinpath(dir, "img.png")
+        js_path = joinpath(dir, "decode.cjs")
+        write(png_path, png_bytes)
+        write(js_path, """
+        const fs = require('fs');
+        $(_PNG_DECODE_JS)
+        const parsed = decodePngRgba(fs.readFileSync(process.argv[2]));
+        if (!parsed) process.exit(1);
+        console.log(JSON.stringify({ w: parsed.w, h: parsed.h, rgba: parsed.rgba }));
+        """)
+        node = _verifier_node()
+        res = _run_node_with_timeout(`$node $js_path $png_path`)
+        res.ok || return nothing
+        d = JSON.parse(res.stdout)
+        return (w=Int(d["w"]), h=Int(d["h"]), rgba=UInt8[UInt8(x) for x in d["rgba"]])
+    end
+end
+
+function _ipx_stream_rgba(stream)
+    stream isa AbstractVector || return "wasm canvas stream is not a vector"
+    w = nothing
+    h = nothing
+    rgba = UInt8[]
+    blitted = false
+    for cmd in stream
+        op = string(get(cmd, "op", ""))
+        args = get(cmd, "args", Any[])
+        if op == "ipx_begin" && length(args) == 2
+            w = Int(args[1])
+            h = Int(args[2])
+            empty!(rgba)
+            sizehint!(rgba, max(0, w * h * 4))
+        elseif op == "ipx_push" && length(args) == 4
+            push!(rgba, UInt8(clamp(Int(args[1]), 0, 255)))
+            push!(rgba, UInt8(clamp(Int(args[2]), 0, 255)))
+            push!(rgba, UInt8(clamp(Int(args[3]), 0, 255)))
+            push!(rgba, UInt8(clamp(Int(args[4]), 0, 255)))
+        elseif op == "ipx_blit"
+            blitted = true
+        end
+    end
+    (w === nothing || h === nothing) && return "missing ipx_begin command"
+    blitted || return "missing ipx_blit command"
+    length(rgba) == 4 * w * h || return "pixel buffer length $(length(rgba)) != 4*$(w)*$(h)"
+    return (w=w, h=h, rgba=rgba)
+end
+
+function _verify_image_stream(png_info, stream)::Union{Nothing,String}
+    png_info === nothing && return "could not decode native image/png bytes"
+    parsed = _ipx_stream_rgba(stream)
+    parsed isa String && return parsed
+    if parsed.w != png_info.w || parsed.h != png_info.h
+        return "image dimensions mismatch: wasm $(parsed.w)x$(parsed.h) != native $(png_info.w)x$(png_info.h)"
+    end
+    if parsed.rgba != png_info.rgba
+        n = min(length(parsed.rgba), length(png_info.rgba))
+        for p in 1:4:n
+            if parsed.rgba[p:(p + 3)] != png_info.rgba[p:(p + 3)]
+                px = (p - 1) ÷ 4
+                return "image pixel mismatch at ($(px % parsed.w),$(px ÷ parsed.w)): wasm $(parsed.rgba[p:(p + 3)]) != native $(png_info.rgba[p:(p + 3)])"
+            end
+        end
+        return "image pixels differ"
+    end
+    return nothing
+end
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Node verification (mini-oracle at initial values; oracle.jl samples the domain)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -515,12 +705,20 @@ function _verify_initial_bodies(island::CompiledIsland, initial_bodies::Dict{Str
     atrees = [bridge_value_to_tree(island.arg_descs[j], island.initial_values[j])
               for j in eachindex(island.arg_descs)]
     cdescs = Dict(c.cell_id => c.desc for c in island.cells if c.kind == "tree")
-    verifiable = [c for c in island.cells if c.kind != "canvas"]
+    verifiable = [c for c in island.cells if c.kind != "canvas" ||
+                  get(initial_bodies, c.cell_id, nothing) isa AbstractVector{UInt8}]
     calls = join([c.kind == "tree" ?
         """  try {
     loadArgs();
     ex.$(c.export_name)();
     out[$(repr(c.cell_id))] = {ok: true, body: pluto_tree_body(cdescs[$(repr(c.cell_id))], tape.readTree(cdescs[$(repr(c.cell_id))]))};
+  } catch (e) { out[$(repr(c.cell_id))] = {ok: false, err: String(e && e.message || e)}; }""" :
+        c.kind == "canvas" ?
+        """  try {
+    loadArgs();
+    stream.length = 0;
+    ex.$(c.export_name)();
+    out[$(repr(c.cell_id))] = {ok: true, body: stream.slice()};
   } catch (e) { out[$(repr(c.cell_id))] = {ok: false, err: String(e && e.message || e)}; }""" :
         """  try {
     loadArgs();
@@ -528,6 +726,9 @@ function _verify_initial_bodies(island::CompiledIsland, initial_bodies::Dict{Str
     out[$(repr(c.cell_id))] = {ok: true, body: tape.readString()};
   } catch (e) { out[$(repr(c.cell_id))] = {ok: false, err: String(e && e.message || e)}; }"""
                   for c in verifiable], "\n")
+    recorder_js = any(c -> c.kind == "canvas", verifiable) ?
+        _canvas_recorder_js(island.canvas_glue) :
+        "const canvas2d = null; const stream = [];"
     script = """
     const fs = require('fs');
     const bytes = fs.readFileSync(process.argv[2]);
@@ -536,12 +737,15 @@ function _verify_initial_bodies(island::CompiledIsland, initial_bodies::Dict{Str
       const mod = await WebAssembly.compile(bytes, { builtins: ['js-string'] });
       const tape = createSnapshotTape();
       const imports = {};
+      $(recorder_js)
       for (const imp of WebAssembly.Module.imports(mod)) {
         if (imp.module === 'wasm:js-string') continue;
         if (imp.module === '$(SNAPSHOT_IO_MODULE)') {
           (imports[imp.module] ||= {})[imp.name] = tape.imports[imp.name];
         } else if (imp.module === 'Math') {
           (imports[imp.module] ||= {})[imp.name] = Math[imp.name];
+        } else if (imp.module === 'canvas2d' && canvas2d) {
+          (imports[imp.module] ||= {})[imp.name] = canvas2d[imp.name];
         } else {
           (imports[imp.module] ||= {})[imp.name] = (() => false);
         }
@@ -565,11 +769,10 @@ function _verify_initial_bodies(island::CompiledIsland, initial_bodies::Dict{Str
         js_path = joinpath(dir, "check.cjs")
         write(wasm_path, island.bytes)
         write(js_path, script)
-        out = IOBuffer(); errio = IOBuffer()
         node = _verifier_node()
-        ok = success(pipeline(`$node $js_path $wasm_path`; stdout=out, stderr=errio))
-        ok || return "node failed: $(String(take!(errio))[1:min(end, 300)])"
-        got = JSON.parse(String(take!(out)))
+        res = _run_node_with_timeout(`$node $js_path $wasm_path`)
+        res.ok || return "node failed: $(_scrub_diagnostic_text(res.stderr)[1:min(end, 300)])"
+        got = JSON.parse(res.stdout)
         failed = Dict{String,String}()
         for c in verifiable
             expected = get(initial_bodies, c.cell_id, nothing)
@@ -577,7 +780,11 @@ function _verify_initial_bodies(island::CompiledIsland, initial_bodies::Dict{Str
             if expected === nothing
                 failed[c.cell_id] = "no original body to verify against"
             elseif r === nothing || !r["ok"]
-                failed[c.cell_id] = "wasm call failed: $(r === nothing ? "missing" : r["err"])"
+                failed[c.cell_id] = "wasm call failed: $(_scrub_diagnostic_text(string(r === nothing ? "missing" : r["err"])))"
+            elseif c.kind == "canvas" && expected isa AbstractVector{UInt8}
+                png_info = _decode_png_node(expected)
+                err = _verify_image_stream(png_info, r["body"])
+                err === nothing || (failed[c.cell_id] = "initial image/png mismatch: $(err)")
             elseif !_body_match(expected, r["body"])
                 failed[c.cell_id] = "initial body mismatch: wasm $(repr(r["body"])[1:min(end,150)]) != original $(repr(expected)[1:min(end,150)])"
             end
@@ -607,13 +814,19 @@ _initial_json(v) = isstructtype(typeof(v)) ?
     Dict(string(fieldname(typeof(v), i)) => _initial_json(getfield(v, i))
          for i in 1:fieldcount(typeof(v))) : string(v)
 
+_nonempty_fonts(f) = f isa AbstractString && (s = strip(f); !isempty(s) && s != "[]" && s != "null")
+
 """
-    write_island_assets(dir, islands; bond_graph=nothing) -> manifest_path
+    write_island_assets(dir, islands; bond_graph=nothing, fallback_warnings=true,
+                        fallback_groups=Any[], shared_fonts_path=nothing) -> manifest_path
 
 Write `group_<k>.wasm` + `islands.json` (ABI v2) + `shim.js` into `dir` (the
-`<notebook>.islands/` directory next to the exported HTML). `bond_graph` is
-the FULL bondconnections graph (island + fallback groups) — the shim serves
-it so fallback bonds still reach their precompute files / live server.
+`<notebook>.islands/` directory next to the exported HTML). Removes any stale
+`group_*.wasm` or `fonts.json` artifacts before emitting current assets, deduplicates
+shared fonts (into `shared_fonts_path` or a local `fonts.json` sidecar) and
+repeated `canvas_glue` payloads across multi-canvas groups. `bond_graph` is the
+FULL bondconnections graph (island + fallback groups) so fallback bonds still
+reach precompute files or a live server.
 """
 function write_island_assets(
     dir::AbstractString,
@@ -624,7 +837,12 @@ function write_island_assets(
     shared_fonts_path::Union{Nothing,AbstractString}=nothing,
 )
     mkpath(dir)
-    manifest = Dict(
+    for entry in readdir(dir)
+        if occursin(r"^group_\d+\.wasm$", entry) || entry == "fonts.json"
+            rm(joinpath(dir, entry); force=true)
+        end
+    end
+    manifest = Dict{String,Any}(
         "version" => 2,
         "abi" => "snapshot-tape-v2",
         "fallback_warnings" => fallback_warnings,
@@ -637,7 +855,7 @@ function write_island_assets(
             begin
                 wasm_name = "group_$(k - 1).wasm"
                 write(joinpath(dir, wasm_name), island.bytes)
-                Dict(
+                Dict{String,Any}(
                     "wasm" => wasm_name,
                     "target" => target_meta_dict(island.target_meta),
                     "bonds" => [Dict(
@@ -651,30 +869,65 @@ function write_island_assets(
                     "cells" => [Dict("id" => c.cell_id, "fn" => c.export_name,
                                      "kind" => c.kind, "desc" => c.desc) for c in island.cells],
                     "canvas_glue" => island.canvas_glue,
-                    "canvas_fonts" => island.canvas_fonts,
+                    "canvas_fonts" => _nonempty_fonts(island.canvas_fonts) ? island.canvas_fonts : nothing,
                 )
             end for (k, island) in enumerate(islands)
         ],
     )
-    if shared_fonts_path !== nothing
-        fonts = nothing
-        for g in manifest["groups"]
-            if get(g, "canvas_fonts", nothing) !== nothing
-                fonts = g["canvas_fonts"]
-                break
-            end
+
+    # Deduplicate identical non-empty canvas_fonts (either into collection
+    # shared_fonts_path, or into a single local fonts.json sidecar in dir).
+    fonts = nothing
+    for g in manifest["groups"]
+        cf = get(g, "canvas_fonts", nothing)
+        if _nonempty_fonts(cf)
+            fonts = cf
+            break
         end
-        if fonts !== nothing
-            if !isfile(shared_fonts_path)
+    end
+    if fonts !== nothing
+        if shared_fonts_path !== nothing
+            existing_ok = isfile(shared_fonts_path) && _nonempty_fonts(try read(shared_fonts_path, String) catch; "" end)
+            if !existing_ok
                 mkpath(dirname(shared_fonts_path))
                 write(shared_fonts_path, fonts)
             end
             manifest["fonts_url"] = relpath(shared_fonts_path, dir)
-            for g in manifest["groups"]
+        else
+            write(joinpath(dir, "fonts.json"), fonts)
+            manifest["fonts_url"] = "fonts.json"
+        end
+        for g in manifest["groups"]
+            cf = get(g, "canvas_fonts", nothing)
+            if cf === nothing || cf == fonts || !_nonempty_fonts(cf)
                 g["canvas_fonts"] = nothing
             end
         end
     end
+
+    # Hoist shared canvas_glue to manifest["canvas_glue"] when >= 2 groups share it.
+    glue_counts = Dict{String,Int}()
+    for g in manifest["groups"]
+        cg = get(g, "canvas_glue", nothing)
+        cg isa AbstractString && !isempty(cg) && (glue_counts[cg] = get(glue_counts, cg, 0) + 1)
+    end
+    best_glue = nothing
+    best_count = 1
+    for (cg, cnt) in glue_counts
+        if cnt > best_count
+            best_glue = cg
+            best_count = cnt
+        end
+    end
+    if best_glue !== nothing
+        manifest["canvas_glue"] = best_glue
+        for g in manifest["groups"]
+            if get(g, "canvas_glue", nothing) == best_glue
+                g["canvas_glue"] = nothing
+            end
+        end
+    end
+
     manifest_path = joinpath(dir, "islands.json")
     write(manifest_path, JSON.json(manifest))
     shim = read(joinpath(@__DIR__, "..", "assets", "shim.js"), String)
