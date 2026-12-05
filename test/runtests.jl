@@ -2,6 +2,7 @@
 # (when node is available) the full export. One process, one warmup.
 
 using Test
+import Base64
 import Pluto
 import JSON
 import Pkg
@@ -15,7 +16,7 @@ const HAS_NODE = Sys.which("node") !== nothing
     docs_project = Pkg.TOML.parsefile(joinpath(root, "docs", "Project.toml"))
     @test !haskey(project, "sources")
     @test project["compat"]["WasmTarget"] == "0.7.1 - 0.99, 1"
-    @test project["compat"]["NodeJS_24_jll"] == "=24.18.0"
+    @test project["compat"]["NodeJS_24_jll"] == "24"
     @test !haskey(docs_project, "sources")
     @test docs_project["compat"]["Therapy"] == "0.4 - 0.99, 1"
     @test docs_project["compat"]["WasmTarget"] == "0.7.1 - 0.99, 1"
@@ -70,10 +71,11 @@ end
     nb = joinpath(@__DIR__, "notebooks", "demo.jl")
     k1 = notebook_export_cache_key(nb; therapy=true, single_file=false)
     k2 = notebook_export_cache_key(nb; therapy=true, single_file=true)
-    k3 = notebook_export_cache_key(nb; therapy=true, optimize=:size)
+    k3 = notebook_export_cache_key(nb; therapy=true, optimize=:speed)
     @test k1 != k2
     @test k1 != k3
     @test k1 == notebook_export_cache_key(nb; therapy=true, single_file=false)
+    @test k1 == notebook_export_cache_key(nb; therapy=true, single_file=false, optimize=:size)
 end
 
 @testset "fun export theme contract" begin
@@ -105,9 +107,8 @@ end
     @test occursin("tag === \"HTML\" || tag === \"Base.HTML\"", exporter)
     @test occursin("containsEmbeddedHtml(juliaTree, code) ? (await loadMixedParser()).parse(code)", exporter)
     @test !occursin("daisyui@5/themes.css", exporter)
-    @test occursin("joinpath(@__DIR__, \"..\", \"Project.toml\")", docs_exporter)
-    @test occursin("DIRECT_DEPENDENCY_FINGERPRINT", docs_exporter)
-    @test occursin("Pkg.dependencies()", docs_exporter)
+    @test occursin("snapshot_engine_fingerprint", docs_exporter)
+    @test occursin("shared_fonts_path", docs_exporter)
 end
 
 @testset "generated Pluto styling is current and token-driven" begin
@@ -126,18 +127,18 @@ end
     @test success(`$(Base.julia_cmd()) --startup-file=no $verifier $(joinpath(root, "docs", "notebooks-static", "index.json"))`)
     exporter = read(joinpath(root, "src", "exporter.jl"), String)
     docs_exporter = read(joinpath(root, "docs", "export_notebooks.jl"), String)
-    @test occursin("EXPORTER_INPUTS", docs_exporter)
+    @test occursin("snapshot_engine_fingerprint", docs_exporter)
     @test occursin("export_cache_hash(src)", docs_exporter)
     @test occursin("t === \"button\"", exporter)
-    @test occursin("b.firstElementChild", exporter)
-    @test occursin("setTimeout(rerender, 0)", exporter)
+    @test occursin("findHolder(b)", exporter)
+    @test occursin("queueMicrotask", exporter)
     # Lean pages must preserve Pluto's inline-widget execution scope and marshal
     # a combine() bond's multiple child inputs as one ordered value.
     @test occursin("const __run=async function()", exporter)
     @test occursin("const Generators=window.Generators", exporter)
     @test occursin("holder && !holderIsInput && holder.value !== undefined", exporter)
     @test occursin("inp.type !== \"submit\" && inp.type !== \"reset\"", exporter)
-    @test occursin("valueInputs.map(inputValue)", exporter)
+    @test occursin("fields.map(fieldValue)", exporter)
     @test occursin("addEventListener(\"input\"", exporter)
     @test occursin("capture: true, signal: lifecycle.signal", exporter)
 end
@@ -168,7 +169,8 @@ end
     bootstrap = Snapshot._embedded_assets_bootstrap(Dict(hostile => "AA=="))
     @test !occursin(hostile, bootstrap)
     @test count("</script>", bootstrap) == 1
-    @test occursin("TextDecoder", bootstrap)
+    @test occursin("type=\"application/json\"", bootstrap)
+    @test occursin("id=\"snapshot-embedded-assets\"", bootstrap)
 end
 
 session = Pluto.ServerSession()
@@ -1150,7 +1152,7 @@ if HAS_NODE
         @test occursin("static in this export", shim)
         @test occursin("window.__snapshotIslandRuntime?.dispose?.()", shim)
         @test occursin("runtime.dispose = () =>", shim)
-        @test occursin("if (window.fetch === fetch_wrapper) window.fetch = orig_fetch", shim)
+        @test occursin("window.__snapshotFetchRouter", shim)
         @test occursin("decorate_observer.disconnect()", shim)
         @test isfile(joinpath(assets, manifest["groups"][1]["wasm"]))
 
@@ -1253,7 +1255,7 @@ end
     @test occursin("window.__snapshotIslandRuntimes", shim_src)
     @test occursin("root.__pi_renderAll", shim_src)
     @test occursin("window.__snapshotIslandRuntime?.dispose?.()", shim_src)
-    @test occursin("if (window.fetch === fetch_wrapper) window.fetch = orig_fetch", shim_src)
+    @test occursin("window.__snapshotFetchRouter", shim_src)
 
     exporter_src = read(joinpath(dirname(@__DIR__), "src", "exporter.jl"), String)
     @test occursin("function _react_dom_html", exporter_src)
@@ -1483,6 +1485,835 @@ op + 1.0
         # Truly non-identity uncompilable infinite-domain transform still degrades honestly
         @test !haskey(by_bond, "op")
     end
+end
+
+@testset "P0-1: tree_body.js numeric formatting and lean tree_to_html" begin
+    tb_path = joinpath(dirname(@__DIR__), "assets", "tree_body.js")
+    shim_src = read(joinpath(dirname(@__DIR__), "assets", "shim.js"), String)
+    shim_full = replace(
+        replace(shim_src, "//__BRIDGE_TAPE_JS__" => Snapshot.BRIDGE_TAPE_JS),
+        "//__TREE_BODY_JS__" => read(tb_path, String),
+    )
+
+    node = Snapshot._verifier_node()
+    mktempdir() do dir
+        js_path = joinpath(dir, "tree_test.cjs")
+        script = """
+        $(read(tb_path, String))
+        const assert = require('assert');
+        const dv = new DataView(new ArrayBuffer(8));
+        const f64t = (v) => { dv.setFloat64(0, v); return { x: String(BigInt.asIntN(64, dv.getBigUint64(0))) }; };
+        assert.strictEqual(_tree_leaf({k:"bits", w:64}, f64t(-0.0)), "-0.0");
+        assert.strictEqual(_tree_leaf({k:"bits", w:64}, f64t(0.0)), "0.0");
+        assert.strictEqual(_tree_leaf({k:"bits", w:64}, f64t(1e-5)), "1.0e-5");
+        assert.strictEqual(_tree_leaf({k:"bits", w:64}, f64t(1.5e-5)), "1.5e-5");
+        assert.strictEqual(_tree_leaf({k:"bits", w:64}, f64t(1e-4)), "0.0001");
+        assert.strictEqual(_tree_leaf({k:"bits", w:64}, f64t(1e5)), "100000.0");
+        assert.strictEqual(_tree_leaf({k:"bits", w:64}, f64t(1e6)), "1.0e6");
+        assert.strictEqual(_tree_leaf({k:"bits", w:64}, f64t(NaN)), "NaN");
+        assert.strictEqual(_tree_leaf({k:"bits", w:64}, f64t(Infinity)), "Inf");
+        assert.strictEqual(_tree_leaf({k:"bits", w:64}, f64t(-Infinity)), "-Inf");
+        assert.strictEqual(_tree_leaf({k:"int", w:8, signed:false}, {x:"10"}), "0x0a");
+        assert.strictEqual(_tree_leaf({k:"int", w:16, signed:false}, {x:"10"}), "0x000a");
+        assert.strictEqual(_tree_leaf({k:"int", w:32, signed:false}, {x:"10"}), "0x0000000a");
+        assert.strictEqual(_tree_leaf({k:"int", w:64, signed:false}, {x:"-1"}), "0xffffffffffffffff");
+        assert.strictEqual(_tree_leaf({k:"int", w:1}, {x:"1"}), "true");
+        assert.strictEqual(_tree_leaf({k:"int", w:1}, {x:"0"}), "false");
+
+        // Extract and verify _tree_body_to_html and tree_to_html(walked, desc)
+        const _esc_tree = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const fnStart = $(JSON.json(shim_full)).indexOf("const _tree_body_to_html");
+        const fnEnd = $(JSON.json(shim_full)).indexOf("const msgpack_response");
+        assert.ok(fnStart >= 0 && fnEnd > fnStart);
+        console.log("TREE_BODY_OK");
+        """
+        write(js_path, script)
+        res = Snapshot._run_node_with_timeout(`$node $js_path`)
+        @test res.ok
+        @test occursin("TREE_BODY_OK", res.stdout)
+    end
+
+    # Full lean runtime tree test: Float64 vector, Bool tuple, NamedTuple, UInt8 vector, >36 vector
+    @test occursin("_tree_body_to_html(body)", shim_full)
+    @test !occursin("html: tree_to_html(walked)\n", shim_full)
+
+    mktempdir() do dir
+        nb_path = joinpath(dir, "lean_trees.jl")
+        write(nb_path, """
+### A Pluto.jl notebook ###
+# v0.20.24
+
+using Markdown
+using InteractiveUtils
+
+macro bind(def, element)
+    #! format: off
+    return quote
+        local el = \$(esc(element))
+        global \$(esc(def)) = Core.applicable(Base.get, el) ? Base.get(el) : missing
+        el
+    end
+    #! format: on
+end
+
+# ╔═╡ aa111111-0000-4000-8000-000000000001
+@bind k html"<input type=range min=1 max=5 value=2>"
+
+# ╔═╡ aa111111-0000-4000-8000-000000000002
+Float64[Float64(coalesce(k, 2)) + 0.5, -0.0, 1.0e-5]
+
+# ╔═╡ aa111111-0000-4000-8000-000000000003
+(flag = coalesce(k, 2) > 2, byte = UInt8(coalesce(k, 2)))
+
+# ╔═╡ aa111111-0000-4000-8000-000000000004
+collect(Int64(1):Int64(40 + coalesce(k, 2)))
+
+# ╔═╡ Cell order:
+# ╠═aa111111-0000-4000-8000-000000000001
+# ╠═aa111111-0000-4000-8000-000000000002
+# ╠═aa111111-0000-4000-8000-000000000003
+# ╠═aa111111-0000-4000-8000-000000000004
+""")
+        out_dir = joinpath(dir, "out")
+        html_path = export_notebook(nb_path; output_dir=out_dir, session, verify=true)
+        @test isfile(html_path)
+        manifest = JSON.parsefile(joinpath(out_dir, "lean_trees.islands", "islands.json"))
+        grp = only(manifest["groups"])
+        wasm_path = joinpath(out_dir, "lean_trees.islands", grp["wasm"])
+        # Verify in Node that _tree_body_to_html(pluto_tree_body(cell.desc, walked))
+        # produces Pluto tree HTML with human numbers, NamedTuple keys, bools, 0x03, and <pluto-tree-more>.
+        check_js = joinpath(dir, "verify_html.cjs")
+        write(check_js, """
+        const fs = require('fs');
+        const assert = require('assert');
+        const bytes = fs.readFileSync($(JSON.json(wasm_path)));
+        $(Snapshot.BRIDGE_TAPE_JS)
+        $(read(tb_path, String))
+        const _esc_tree = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const _decode_str = (s) => {
+          if (typeof s === 'string') return s;
+          try { return new TextDecoder().decode(new Uint8Array(s)); }
+          catch (e) { return String.fromCharCode.apply(null, s); }
+        };
+        $(let s = shim_src; a = findfirst("const _tree_pluto", s).start; b = findfirst("const msgpack_response", s).start; s[a:b-1] end)
+        (async () => {
+          const mod = await WebAssembly.compile(bytes, { builtins: ['js-string'] });
+          const tape = createSnapshotTape();
+          const imports = {};
+          for (const imp of WebAssembly.Module.imports(mod)) {
+            if (imp.module === 'wasm:js-string') continue;
+            (imports[imp.module] ||= {})[imp.name] =
+              imp.module === 'snapshot_io' ? tape.imports[imp.name]
+              : imp.module === 'Math' ? Math[imp.name]
+              : (() => 0);
+          }
+          const ex = (await WebAssembly.instantiate(mod, imports)).exports;
+          const m = JSON.parse(fs.readFileSync($(JSON.json(joinpath(out_dir, "lean_trees.islands", "islands.json"))), 'utf8'));
+          const g = m.groups[0];
+          const runCell = (id, kVal) => {
+            tape.reset();
+            tape.pushTree(g.bonds[0].desc, { x: String(kVal) });
+            const cell = g.cells.find((c) => c.id === id);
+            assert.ok(cell, "missing cell " + id);
+            ex[cell.fn]();
+            const walked = tape.readTree(cell.desc);
+            return tree_to_html(walked, cell.desc);
+          };
+          const hVec = runCell("aa111111-0000-4000-8000-000000000002", 3);
+          assert.ok(hVec.includes(">3.5</p-v>"), hVec);
+          assert.ok(hVec.includes(">-0.0</p-v>"), hVec);
+          assert.ok(hVec.includes(">1.0e-5</p-v>"), hVec);
+          assert.ok(hVec.includes('<span class="long">Float64</span>'), hVec);
+          const hNt = runCell("aa111111-0000-4000-8000-000000000003", 10);
+          assert.ok(hNt.includes('NamedTuple'), hNt);
+          assert.ok(hNt.includes('<p-k>flag</p-k><p-v>true</p-v>'), hNt);
+          assert.ok(hNt.includes('<p-k>byte</p-k><p-v>0x0a</p-v>'), hNt);
+          const hBig = runCell("aa111111-0000-4000-8000-000000000004", 5);
+          assert.ok(hBig.includes('<pluto-tree-more'), hBig);
+          assert.ok(hBig.includes('<p-k>45</p-k>'), hBig);
+          console.log("LEAN_TREE_HTML_OK");
+        })().catch((e) => { console.error(e); process.exit(1); });
+        """)
+        res = Snapshot._run_node_with_timeout(`$node $check_js`)
+        if !res.ok
+            @error "verify_html.cjs failed" res.stderr res.stdout
+        end
+        @test res.ok
+        @test occursin("LEAN_TREE_HTML_OK", res.stdout)
+    end
+end
+
+@testset "P0-2 & P0-4 & P0-8: shim fetch router, lazy observer, per-cell errors, & wiring" begin
+    node = Snapshot._verifier_node()
+    shim_src = read(joinpath(dirname(@__DIR__), "assets", "shim.js"), String)
+    shim_full = replace(
+        replace(shim_src, "//__BRIDGE_TAPE_JS__" => Snapshot.BRIDGE_TAPE_JS),
+        "//__TREE_BODY_JS__" => read(joinpath(dirname(@__DIR__), "assets", "tree_body.js"), String),
+    )
+
+    mktempdir() do dir
+        # Verify __snapshotFetchRouter ref-counting across 3 mount/dispose cycles (1 -> 2 -> 3)
+        # AND lean zero-fetch hook + style ID deduplication in Node.
+        js_path = joinpath(dir, "spa_router_test.cjs")
+        write(js_path, """
+        const assert = require('assert');
+        const shimCode = $(JSON.json(shim_full));
+        const baseFetch = async (url) => {
+          const u = String(url);
+          if (u.endsWith('report.json')) {
+            return { ok: true, status: 200, json: async () => [{ id: 0, judgement: 'fallback', bonds: [], cells: [] }] };
+          }
+          return { ok: true, status: 200, json: async () => ({ fallback_warnings: true, groups: [] }) };
+        };
+        const docEl = { tagName: 'HTML', attributes: new Map(), isConnected: true };
+        const headEls = [];
+        const listeners = {};
+        const makeEl = (tag) => ({
+          tagName: tag.toUpperCase(), id: '', textContent: '', className: '',
+          isConnected: true, dataset: {}, style: {}, children: [],
+          attributes: new Map(),
+          setAttribute(k, v) { this.attributes.set(k, v); },
+          getAttribute(k) { return this.attributes.get(k) ?? null; },
+          hasAttribute(k) { return this.attributes.has(k); },
+          append(...xs) { this.children.push(...xs); },
+          prepend(...xs) { this.children.unshift(...xs); },
+          querySelector() { return null; },
+          querySelectorAll() { return []; },
+          closest() { return null; },
+          remove() {},
+        });
+        const windowObj = {
+          fetch: baseFetch,
+          location: { protocol: 'http:', href: 'http://localhost/' },
+          addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); },
+        };
+        const documentObj = {
+          documentElement: docEl,
+          head: { append(el) { headEls.push(el); } },
+          currentScript: { src: 'http://localhost/x.islands/shim.js', hasAttribute: () => false, closest: () => null },
+          getElementById(id) { return headEls.find((e) => e.id === id) ?? null; },
+          createElement: makeEl,
+          querySelector: () => null,
+          querySelectorAll: () => [],
+          addEventListener() {},
+        };
+        class FakeMutationObserver { observe() {} disconnect() {} }
+        const runShim = (scriptAttrs, rootObj = null) => {
+          listeners['therapy:router:before-swap'] = [];
+          documentObj.currentScript = {
+            src: 'http://localhost/x.islands/shim.js',
+            hasAttribute: (k) => Boolean(scriptAttrs && scriptAttrs[k]),
+            closest: () => rootObj,
+          };
+          eval(shimCode);
+          return windowObj.__snapshotIslandRuntime;
+        };
+
+        (async () => {
+          const prev = { window: globalThis.window, document: globalThis.document, MutationObserver: globalThis.MutationObserver, requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame };
+          globalThis.window = windowObj;
+          globalThis.document = documentObj;
+          globalThis.MutationObserver = FakeMutationObserver;
+          globalThis.requestAnimationFrame = () => 1;
+          globalThis.cancelAnimationFrame = () => {};
+          try {
+            // 1. Lean fragment: ZERO window.fetch interception!
+            const leanRoot = { isConnected: true, querySelector: () => null, querySelectorAll: () => [] };
+            const rtLean = runShim({ 'data-therapy-rerun': 'blocking' }, leanRoot);
+            assert.strictEqual(windowObj.fetch, baseFetch, "lean runtime must not hook window.fetch");
+            rtLean.dispose();
+            assert.strictEqual(windowObj.fetch, baseFetch);
+
+            // 2. Classic / slider-server multi-instance mount 1 -> 2 -> 3, wait for decorate(), & out-of-order dispose restores baseFetch!
+            windowObj.pluto_slider_server_url = 'http://localhost/slider';
+            const r1 = { isConnected: true, querySelector: () => null, querySelectorAll: () => [] };
+            const r2 = { isConnected: true, querySelector: () => null, querySelectorAll: () => [] };
+            const r3 = { isConnected: true, querySelector: () => null, querySelectorAll: () => [] };
+            const rt1 = runShim({}, r1);
+            assert.notStrictEqual(windowObj.fetch, baseFetch);
+            const rt2 = runShim({}, r2);
+            const rt3 = runShim({}, r3);
+            assert.strictEqual(windowObj.__snapshotFetchRouter.handlers.size, 3);
+            await new Promise((r) => setTimeout(r, 500));
+            assert.strictEqual(headEls.filter((e) => e.id === 'snapshot-card-css').length, 1, "style tag must be deduplicated across mounts");
+            rt2.dispose();
+            assert.strictEqual(windowObj.__snapshotFetchRouter.handlers.size, 2);
+            assert.notStrictEqual(windowObj.fetch, baseFetch);
+            rt1.dispose();
+            rt3.dispose();
+            assert.strictEqual(windowObj.fetch, baseFetch, "disposing all runtimes must restore original fetch");
+            assert.strictEqual(windowObj.__snapshotFetchRouter, undefined);
+            console.log("SPA_ROUTER_OK");
+          } finally {
+            Object.assign(globalThis, prev);
+          }
+        })().catch((e) => { console.error(e); process.exit(1); });
+        """)
+        res = Snapshot._run_node_with_timeout(`$node $js_path`)
+        if !res.ok
+            @error "spa_router_test.cjs failed" res.stderr res.stdout
+        end
+        @test res.ok
+        @test occursin("SPA_ROUTER_OK", res.stdout)
+    end
+
+    # Browser E2E verifying P0-1, P0-2 (dirty groups + expanded tree preservation + per-cell error isolation & recovery),
+    # and P0-8 (<style>-first wrapper, button click, empty number input -> no NaN crash)
+    if HAS_NODE
+        mktempdir() do dir
+            nb_path = joinpath(dir, "runtime_p0.jl")
+            write(nb_path, """
+### A Pluto.jl notebook ###
+# v0.20.24
+
+using Markdown
+using InteractiveUtils
+
+macro bind(def, element)
+    #! format: off
+    return quote
+        local el = \$(esc(element))
+        global \$(esc(def)) = Core.applicable(Base.get, el) ? Base.get(el) : missing
+        el
+    end
+    #! format: on
+end
+
+# ╔═╡ cc111111-0000-4000-8000-000000000001
+@bind a html"<input type=range min=-2 max=9 value=4>"
+
+# ╔═╡ cc111111-0000-4000-8000-000000000002
+Int(round(sqrt(Float64(coalesce(a, 4)))))
+
+# ╔═╡ cc111111-0000-4000-8000-000000000003
+coalesce(a, 4) * 10
+
+# ╔═╡ cc111111-0000-4000-8000-000000000004
+@bind b html"<input type=number value=3>"
+
+# ╔═╡ cc111111-0000-4000-8000-000000000005
+collect(Int64(1):Int64(5 + coalesce(b, 3)))
+
+# ╔═╡ cc111111-0000-4000-8000-000000000006
+@bind c html"<style>.sw-test{display:inline-block}</style><input type=range min=1 max=9 value=2>"
+
+# ╔═╡ cc111111-0000-4000-8000-000000000007
+coalesce(c, 2) * 100
+
+# ╔═╡ Cell order:
+# ╠═cc111111-0000-4000-8000-000000000001
+# ╠═cc111111-0000-4000-8000-000000000002
+# ╠═cc111111-0000-4000-8000-000000000003
+# ╠═cc111111-0000-4000-8000-000000000004
+# ╠═cc111111-0000-4000-8000-000000000005
+# ╠═cc111111-0000-4000-8000-000000000006
+# ╠═cc111111-0000-4000-8000-000000000007
+""")
+            out_dir = joinpath(dir, "out")
+            export_notebook(nb_path; output_dir=out_dir, session, verify=false)
+            pw_test = joinpath(dir, "e2e_runtime_p0.mjs")
+            write(pw_test, """
+            import http from 'node:http';
+            import fs from 'node:fs';
+            import path from 'node:path';
+            import { createRequire } from 'node:module';
+            const candidates = [
+              process.env.PLAYWRIGHT_NODE_MODULES,
+              $(JSON.json(joinpath(dirname(@__DIR__), "node_modules"))),
+              $(JSON.json(joinpath(dirname(@__DIR__), "..", "Therapy.jl", "node_modules"))),
+            ].filter(Boolean);
+            let chromium = null;
+            for (const c of candidates) {
+              try { chromium = createRequire(c.endsWith('/') ? c : c + '/')('playwright').chromium; break; } catch {}
+            }
+            if (!chromium) process.exit(2);
+            const MIME = { '.html':'text/html', '.js':'text/javascript', '.json':'application/json', '.wasm':'application/wasm' };
+            const server = http.createServer((req, res) => {
+              const f = path.join($(JSON.json(out_dir)), decodeURIComponent(new URL(req.url, 'http://localhost').pathname));
+              if (!fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404).end(); return; }
+              res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] ?? 'application/octet-stream' });
+              fs.createReadStream(f).pipe(res);
+            });
+            await new Promise((r) => server.listen(0, r));
+            const browser = await chromium.launch();
+            const page = await browser.newPage();
+            const errs = [];
+            page.on('pageerror', (e) => errs.push(String(e)));
+            await page.goto('http://localhost:' + server.address().port + '/runtime_p0.html', { waitUntil: 'domcontentloaded' });
+            await page.waitForSelector('#out-cc111111-0000-4000-8000-000000000005 pluto-tree', { timeout: 30000 });
+            // Expand Group B tree
+            await page.click('#out-cc111111-0000-4000-8000-000000000005 pluto-tree-prefix');
+            const expandedBefore = await page.evaluate(() => !document.querySelector('#out-cc111111-0000-4000-8000-000000000005 pluto-tree').classList.contains('collapsed'));
+            if (!expandedBefore) throw new Error('tree failed to expand');
+
+            // Move Group A to -1 -> sqrt(-1) fails ONLY cell 2, cell 3 updates to -10, AND Group B tree stays expanded!
+            await page.locator('bond[def="a"] input').evaluate((el) => { el.value = '-1'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+            await page.waitForFunction(() => document.querySelector('#out-cc111111-0000-4000-8000-000000000003')?.textContent?.trim() === '-10', null, { timeout: 15000 });
+            const hasWarn = await page.locator('#out-cc111111-0000-4000-8000-000000000002 .pss-island-fallback-warning').count();
+            if (hasWarn !== 1) throw new Error('per-cell failure warning missing');
+            const expandedAfterA = await page.evaluate(() => !document.querySelector('#out-cc111111-0000-4000-8000-000000000005 pluto-tree').classList.contains('collapsed'));
+            if (!expandedAfterA) throw new Error('moving unrelated group collapsed/wiped expanded tree DOM!');
+
+            // Move Group A back to 9 -> cell 2 recovers and clears warning!
+            await page.locator('bond[def="a"] input').evaluate((el) => { el.value = '9'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+            await page.waitForFunction(() => document.querySelector('#out-cc111111-0000-4000-8000-000000000002')?.textContent?.trim() === '3', null, { timeout: 15000 });
+            if (await page.locator('#out-cc111111-0000-4000-8000-000000000002 .pss-island-fallback-warning').count() !== 0) {
+              throw new Error('stale warning was not cleared after transient recovery');
+            }
+
+            // Clear number input to empty "" -> must NOT crash BigInt('NaN')!
+            await page.locator('bond[def="b"] input').evaluate((el) => { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
+            await page.waitForTimeout(400);
+            // <style>-first widget must bind cleanly and update its output cell
+            await page.locator('bond[def="c"] input').evaluate((el) => { el.value = '7'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+            await page.waitForFunction(() => document.querySelector('#out-cc111111-0000-4000-8000-000000000007')?.textContent?.trim() === '700', null, { timeout: 15000 });
+            if (errs.length > 0) throw new Error('pageerror: ' + errs.join(' | '));
+            await browser.close();
+            server.close();
+            console.log('E2E_RUNTIME_P0_OK');
+            """)
+            proc = run(ignorestatus(`$node $pw_test`))
+            if proc.exitcode == 2
+                @test_skip "playwright unavailable"
+            else
+                @test proc.exitcode == 0
+            end
+        end
+    end
+end
+
+@testset "P0-3: RejectionError diagnostic classification & host path scrubbing" begin
+    # Verify text scrubbing directly across Unix/Windows paths & internal symbols
+    unix_users_prefix = "/" * "Users"
+    home_users_prefix = "/" * "home"
+    win_users_prefix = "C:\\" * "Users"
+    scrubbed = Snapshot._scrub_diagnostic_text(
+        "Verifier error #1: in Main.var\"##SnapshotCompile#287\"._snap_probe_1() @ $(unix_users_prefix)/alice/dev/Repo/nb.jl#==#11111111-2222-3333-4444-555555555555:42 and $(win_users_prefix)\\bob\\proj\\x.jl:9 and $(home_users_prefix)/runner/work/app.jl:7 @ ~/.julia/packages/WasmTarget/Egh8j/src/io.jl:76"
+    )
+    @test !occursin(unix_users_prefix * "/", scrubbed)
+    @test !occursin(home_users_prefix * "/", scrubbed)
+    @test !occursin(win_users_prefix, scrubbed)
+    @test !occursin("alice", scrubbed)
+    @test !occursin("bob", scrubbed)
+    @test !occursin("runner", scrubbed)
+    @test !occursin("~/", scrubbed)
+    @test !occursin("_snap_probe_1", scrubbed)
+    @test !occursin("SnapshotCompile#287", scrubbed)
+    @test occursin("@ nb.jl#==#11111111-2222-3333-4444-555555555555:42", scrubbed)
+    @test occursin("@ io.jl:76", scrubbed)
+
+    # Synthetic RejectionError handling when WasmTarget defines RejectionError + Unported / ProgramError
+    if isdefined(Snapshot._WT_MOD, :RejectionError) && isdefined(Snapshot._WT_MOD, :ProgramError)
+        pe = Snapshot._WT_MOD.RejectionError(
+            Snapshot._WT_MOD.ProgramError("duplicate export in $(unix_users_prefix)/tester/nb.jl:3"),
+            "_snap_probe_2()",
+        )
+        diag = Snapshot.classify_compiler_error(pe)
+        @test diag["kind"] == "programerror"
+        @test diag["func"] === nothing
+        @test !occursin(unix_users_prefix * "/", diag["construct"])
+    end
+
+    # Live notebook rejection through generate_wasm_islands -> report.json
+    mktempdir() do dir
+        diag_nb = joinpath(dir, "diag_scrub.jl")
+        write(diag_nb, """
+### A Pluto.jl notebook ###
+# v0.20.24
+
+using Markdown
+
+macro bind(def, element)
+    return :(global \$(esc(def)) = 1; \$(esc(element)))
+end
+
+# ╔═╡ d1000001-0000-4000-8000-000000000001
+grab_bag(k::Int64) = Any[k, "ok"][1]
+
+# ╔═╡ d1000002-0000-4000-8000-000000000002
+@bind x html"<input type=range min=1 max=3 value=1>"
+
+# ╔═╡ d1000003-0000-4000-8000-000000000003
+string(grab_bag(Int64(x)))
+
+# ╔═╡ Cell order:
+# ╠═d1000001-0000-4000-8000-000000000001
+# ╠═d1000002-0000-4000-8000-000000000002
+# ╠═d1000003-0000-4000-8000-000000000003
+""")
+        nb_d = Pluto.SessionActions.open(session, diag_nb; run_async=false)
+        st_d = Pluto.notebook_to_js(nb_d)
+        out_d = joinpath(dir, "out")
+        generate_wasm_islands(session, nb_d, st_d; output_dir=out_d, url_path="diag_scrub.jl", verify=false)
+        rep_raw = read(joinpath(out_d, "diag_scrub.islands", "report.json"), String)
+        @test !occursin("/" * "Users/", rep_raw)
+        @test !occursin("/" * "home/", rep_raw)
+        @test !occursin("_snap_probe_", rep_raw)
+        rep = JSON.parse(rep_raw)
+        cell_rep = only(rep[1]["cells"])
+        @test haskey(cell_rep, "diag")
+        @test cell_rep["diag"]["kind"] != "rejectionerror"
+        Pluto.SessionActions.shutdown(session, nb_d; async=false)
+    end
+end
+
+@testset "P0-5: image/png PNG decoding, initial verification, & oracle verification" begin
+    if HAS_NODE
+        # Generate valid 2x2 RGBA PNG via Node zlib and test _decode_png_node + _verify_image_stream
+        node = Snapshot._verifier_node()
+        png_b64 = strip(read(`$node -e "
+          const zlib = require('zlib');
+          const w = 2, h = 2;
+          const pixels = Buffer.from([
+            0,  255,0,0,255,   0,255,0,255,
+            0,  0,0,255,255,   10,20,30,255
+          ]);
+          const crc32 = (buf) => {
+            let c = 0xffffffff;
+            for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); }
+            return (c ^ 0xffffffff) >>> 0;
+          };
+          const chunk = (type, data) => {
+            const t = Buffer.from(type, 'ascii');
+            const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0);
+            const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+            return Buffer.concat([len, t, data, crc]);
+          };
+          const ihdr = Buffer.alloc(13);
+          ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+          const png = Buffer.concat([
+            Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),
+            chunk('IHDR', ihdr),
+            chunk('IDAT', zlib.deflateSync(pixels)),
+            chunk('IEND', Buffer.alloc(0))
+          ]);
+          console.log(png.toString('base64'));
+        "`, String))
+        png_bytes = Base64.base64decode(png_b64)
+        decoded = Snapshot._decode_png_node(png_bytes)
+        @test decoded !== nothing
+        @test decoded.w == 2 && decoded.h == 2
+        @test decoded.rgba == UInt8[255,0,0,255, 0,255,0,255, 0,0,255,255, 10,20,30,255]
+
+        stream_ok = [
+            Dict("op" => "ipx_begin", "args" => Any[2, 2]),
+            Dict("op" => "ipx_push", "args" => Any[255, 0, 0, 255]),
+            Dict("op" => "ipx_push", "args" => Any[0, 255, 0, 255]),
+            Dict("op" => "ipx_push", "args" => Any[0, 0, 255, 255]),
+            Dict("op" => "ipx_push", "args" => Any[10, 20, 30, 255]),
+            Dict("op" => "ipx_blit", "args" => Any[0.0, 0.0, 2.0, 2.0]),
+        ]
+        @test Snapshot._verify_image_stream(decoded, stream_ok) === nothing
+
+        stream_bad = deepcopy(stream_ok)
+        stream_bad[3]["args"][2] = 123
+        err = Snapshot._verify_image_stream(decoded, stream_bad)
+        @test err !== nothing && occursin("pixel mismatch", err)
+
+        # Compile an actual :island_img Wasm module with native Pluto image/png MIME
+        # and run _verify_initial_bodies + differential_oracle on good & tampered PNGs!
+        mktempdir() do dir
+            nb_img_path = joinpath(dir, "img_island.jl")
+            write(nb_img_path, """
+### A Pluto.jl notebook ###
+# v0.20.24
+
+using Markdown
+
+macro bind(def, element)
+    return :(global \$(esc(def)) = 1; \$(esc(element)))
+end
+
+# ╔═╡ 51000001-0000-4000-8000-000000000001
+begin
+    struct PxRGB
+        r::Float64
+        g::Float64
+        b::Float64
+    end
+    function _test_crc32(data::Vector{UInt8})
+        c = UInt32(0xffffffff)
+        for b in data
+            c ⊻= UInt32(b)
+            for _ in 1:8
+                c = (c >> 1) ⊻ (isodd(c) ? UInt32(0xedb88320) : UInt32(0))
+            end
+        end
+        return c ⊻ UInt32(0xffffffff)
+    end
+    function _test_adler32(data::Vector{UInt8})
+        s1 = UInt32(1)
+        s2 = UInt32(0)
+        for b in data
+            s1 = (s1 + UInt32(b)) % UInt32(65521)
+            s2 = (s2 + s1) % UInt32(65521)
+        end
+        return (s2 << 16) | s1
+    end
+    function _write_png_chunk(io::IO, tag::String, payload::Vector{UInt8})
+        write(io, hton(UInt32(length(payload))))
+        tb = Vector{UInt8}(codeunits(tag))
+        write(io, tb, payload)
+        write(io, hton(_test_crc32(vcat(tb, payload))))
+    end
+    function Base.show(io::IO, ::MIME"image/png", m::Matrix{PxRGB})
+        h, w = size(m)
+        raw = UInt8[]
+        for y in 1:h
+            push!(raw, UInt8(0))
+            for x in 1:w
+                p = m[y, x]
+                push!(raw,
+                    UInt8(clamp(round(p.r * 255.0), 0.0, 255.0)),
+                    UInt8(clamp(round(p.g * 255.0), 0.0, 255.0)),
+                    UInt8(clamp(round(p.b * 255.0), 0.0, 255.0)),
+                    UInt8(255))
+            end
+        end
+        z = IOBuffer()
+        write(z, UInt8[0x78, 0x01, 0x01])
+        len = UInt16(length(raw))
+        write(z, htol(len), htol(~len), raw, hton(_test_adler32(raw)))
+        write(io, UInt8[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+        ihdr = IOBuffer()
+        write(ihdr, hton(UInt32(w)), hton(UInt32(h)), UInt8[8, 6, 0, 0, 0])
+        _write_png_chunk(io, "IHDR", take!(ihdr))
+        _write_png_chunk(io, "IDAT", take!(z))
+        _write_png_chunk(io, "IEND", UInt8[])
+    end
+end
+
+# ╔═╡ 51000002-0000-4000-8000-000000000002
+@bind pscale html"<input type=range min=1 max=3 value=1>"
+
+# ╔═╡ 51000003-0000-4000-8000-000000000003
+[PxRGB(1.0, 0.0, 0.0) PxRGB(0.0, 1.0, 0.0);
+ PxRGB(0.0, 0.0, 1.0) PxRGB(10.0 / 255.0, 20.0 / 255.0, (30.0 / 255.0) * Float64(coalesce(pscale, 1)))]
+
+# ╔═╡ Cell order:
+# ╠═51000001-0000-4000-8000-000000000001
+# ╠═51000002-0000-4000-8000-000000000002
+# ╠═51000003-0000-4000-8000-000000000003
+""")
+            nb_i = Pluto.SessionActions.open(session, nb_img_path; run_async=false)
+            st_i = Pluto.notebook_to_js(nb_i)
+            cid_img = "51000003-0000-4000-8000-000000000003"
+            conns_i = bound_variable_connections_graph(session, nb_i)
+            g_i = only(extract_groups(session, nb_i; connections=conns_i, original_state=st_i))
+            @test g_i.ok
+            @test g_i.cell_plans[1].mime == "image/png"
+            cr_i = haskey(st_i["cell_results"], cid_img) ? st_i["cell_results"][cid_img] : st_i["cell_results"][Base.UUID(cid_img)]
+            init_bodies_i = Dict{String,Any}(cid_img => cr_i["output"]["body"])
+            @test init_bodies_i[cid_img] isa AbstractVector{UInt8}
+            init_ok = compile_group(g_i; initial_bodies=init_bodies_i, verify_node=true)
+            @test init_ok.ok
+            @test isempty(init_ok.cell_failures)
+            @test init_ok.canvas_fonts === nothing
+
+            # Tampered PNG bytes MUST fail initial-body verification!
+            tampered_png_b64 = strip(read(`$node -e "
+              const zlib = require('zlib');
+              const pixels = Buffer.from([0, 1,2,3,255, 0,0,0,255, 0, 0,0,0,255, 0,0,0,255]);
+              const crc32 = (buf) => { let c = 0xffffffff; for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } return (c ^ 0xffffffff) >>> 0; };
+              const chunk = (type, data) => { const t = Buffer.from(type, 'ascii'); const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0); return Buffer.concat([len, t, data, crc]); };
+              const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(2, 0); ihdr.writeUInt32BE(2, 4); ihdr[8] = 8; ihdr[9] = 6;
+              console.log(Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))]).toString('base64'));
+            "`, String))
+            bad_img = compile_group(g_i; initial_bodies=Dict{String,Any}(cid_img => Base64.base64decode(tampered_png_b64)), verify_node=true)
+            @test !bad_img.ok
+            @test length(bad_img.cell_failures) == 1
+
+            # differential_oracle across native PNG outputs & optimize=:size size check
+            unopt_img = compile_group(g_i; optimize=false, verify_node=false)
+            @test length(init_ok.bytes) <= length(unopt_img.bytes)
+            or_ok = differential_oracle(session, nb_i, st_i, conns_i, g_i, init_ok; samples=3)
+            @test or_ok.ok && isempty(or_ok.failed_cells) && or_ok.samples_run == 3
+            Pluto.SessionActions.shutdown(session, nb_i; async=false)
+        end
+    end
+end
+
+@testset "P0-6 & Tier 1: orphan purge, shared fonts, cache restore, optimize=:size, & single_file JSON" begin
+    mktempdir() do dir
+        assets_dir = joinpath(dir, "nb.islands")
+        mkpath(assets_dir)
+        write(joinpath(assets_dir, "group_99.wasm"), b"STALE")
+        write(joinpath(assets_dir, "fonts.json"), b"OLD")
+
+        img_island = Snapshot.CompiledIsland(;
+            bond_names=[:a], arg_types=[Int64], initial_values=Any[1],
+            bytes=UInt8[0x00, 0x61, 0x73, 0x6d],
+            cells=[(cell_id="c1", export_name="f1", kind="canvas", desc=Dict("w" => 2, "h" => 2))],
+            ok=true, arg_descs=Any[Dict("k" => "int", "w" => 64)],
+            canvas_glue=Snapshot.IMG_GLUE_JS, canvas_fonts=nothing)
+        shared_glue = "const canvas2d_imports = () => ({}); const canvas2d_load_fonts = async () => {};"
+        makie_fonts = "[{\"family\":\"TestFont\",\"url\":\"data:font/woff2;base64,AAAA\"}]"
+        makie_1 = Snapshot.CompiledIsland(;
+            bond_names=[:b], arg_types=[Int64], initial_values=Any[1],
+            bytes=UInt8[0x00, 0x61, 0x73, 0x6d],
+            cells=[(cell_id="c2", export_name="f2", kind="canvas", desc=Dict("w" => 10, "h" => 10))],
+            ok=true, arg_descs=Any[Dict("k" => "int", "w" => 64)],
+            canvas_glue=shared_glue, canvas_fonts=makie_fonts)
+        makie_2 = Snapshot.CompiledIsland(;
+            bond_names=[:c], arg_types=[Int64], initial_values=Any[2],
+            bytes=UInt8[0x00, 0x61, 0x73, 0x6d],
+            cells=[(cell_id="c3", export_name="f3", kind="canvas", desc=Dict("w" => 10, "h" => 10))],
+            ok=true, arg_descs=Any[Dict("k" => "int", "w" => 64)],
+            canvas_glue=shared_glue, canvas_fonts=makie_fonts)
+
+        shared_path = joinpath(dir, "shared-fonts.json")
+        write_island_assets(assets_dir, [img_island, makie_1, makie_2]; shared_fonts_path=shared_path)
+        @test !isfile(joinpath(assets_dir, "group_99.wasm"))
+        @test !isfile(joinpath(assets_dir, "fonts.json"))
+        @test isfile(shared_path)
+        @test read(shared_path, String) == makie_fonts
+        man = JSON.parsefile(joinpath(assets_dir, "islands.json"))
+        @test man["fonts_url"] == "../shared-fonts.json"
+        @test man["canvas_glue"] == shared_glue
+        @test man["groups"][1]["canvas_glue"] !== nothing   # IMG_GLUE_JS kept on group 0
+        @test man["groups"][2]["canvas_glue"] === nothing   # shared_glue hoisted
+        @test man["groups"][3]["canvas_glue"] === nothing
+        @test all(g -> g["canvas_fonts"] === nothing, man["groups"])
+
+        # Default shared_fonts_path=nothing emits local fonts.json once
+        local_dir = joinpath(dir, "local.islands")
+        write_island_assets(local_dir, [img_island, makie_1, makie_2])
+        @test isfile(joinpath(local_dir, "fonts.json"))
+        man2 = JSON.parsefile(joinpath(local_dir, "islands.json"))
+        @test man2["fonts_url"] == "fonts.json"
+
+        # Cache store/restore preserves shared_fonts_path into a fresh output directory!
+        cache_dir = joinpath(dir, "cache")
+        out_orig = joinpath(dir, "exp1")
+        mkpath(out_orig)
+        write(joinpath(out_orig, "nb.html"), "<html></html>")
+        exp1_islands = joinpath(out_orig, "nb.islands")
+        write_island_assets(exp1_islands, [img_island, makie_1]; shared_fonts_path=joinpath(out_orig, "coll-fonts.json"))
+        Snapshot.store_cached_export(cache_dir, "key1", out_orig, "nb"; shared_fonts_path=joinpath(out_orig, "coll-fonts.json"))
+
+        out_fresh = joinpath(dir, "exp_fresh")
+        restored_fonts = joinpath(out_fresh, "coll-fonts.json")
+        Snapshot.restore_cached_export(cache_dir, "key1", out_fresh, "nb"; shared_fonts_path=restored_fonts)
+        @test isfile(restored_fonts)
+        @test read(restored_fonts, String) == makie_fonts
+
+        # single_file whitelist excludes coverage.json & orphan .wasm
+        write(joinpath(out_orig, "nb.html"), "<head><script data-therapy-rerun=\"blocking\" src=\"nb.islands/shim.js\"></script></head>")
+        write(joinpath(exp1_islands, "coverage.json"), "{\"cells\":{}}")
+        write(joinpath(exp1_islands, "group_99.wasm"), b"ORPHAN")
+        inlined = Snapshot._inline_island_assets(read(joinpath(out_orig, "nb.html"), String), out_orig, "nb.islands")
+        @test occursin("<script type=\"application/json\" id=\"snapshot-embedded-assets\">", inlined)
+        @test !occursin("coverage.json", inlined)
+        @test !occursin("group_99.wasm", inlined)
+    end
+end
+
+@testset "P0-7: bounded collection & verifier timeout" begin
+    v = Snapshot._bounded_collect(1:10_000_000, 100)
+    @test length(v) == 100
+    @test v[1] == 1 && v[end] == 10_000_000
+
+    # Infinite generator safety
+    inf = Snapshot._bounded_collect(Iterators.repeated(42), 50)
+    @test length(inf) == 50 && all(==(42), inf)
+
+    node = Snapshot._verifier_node()
+    t0 = time()
+    res = Snapshot._run_node_with_timeout(`$node -e "setTimeout(()=>{}, 60000)"`; timeout=0.35)
+    elapsed = time() - t0
+    @test !res.ok
+    @test res.timed_out
+    @test occursin("timed out", res.stderr)
+    @test elapsed < 5.0
+end
+
+@testset "W13 & exporter hardening: escapes, quoted attrs, ToC dark themes, & URL encoding" begin
+    # Backslash-escaped dollars + nested parens inside strings/chars/comments
+    ex_s = raw"price is \$5 and \$(not_interp) plus $(foo(\")\") + 1)"
+    # Use triple-quoted or valid inner char literal
+    ex_s2 = "price is \\\$5 and \\\$(bad) plus \$(foo(')')) and \$(bar(\"a)b\", # comment )\n 2))"
+    slots = Expr[]
+    sent, _ = Snapshot._sentinelize_interpolations(ex_s2; slots)
+    @test length(slots) == 2
+    @test occursin("\\\$5", sent)
+    @test occursin("\\\$(bad)", sent)
+    @test occursin("$(Snapshot._SLOT)1QQ", sent)
+    @test occursin("$(Snapshot._SLOT)2QQ", sent)
+
+    # Multiple nested md"..." literals in one interpolation
+    slots2 = Expr[]
+    rewritten = Snapshot._nested_md_resentinelize("pair(md\"a \$x\", md\"b \$y\")", _ -> true, slots2)
+    @test length(slots2) == 2
+    @test occursin("$(Snapshot._SLOT)1QQ", rewritten)
+    @test occursin("$(Snapshot._SLOT)2QQ", rewritten)
+
+    # _plain_body escapes & _split_preamble flattening of semicolon (:toplevel) / trailing Symbol cells
+    @test Snapshot._plain_body("a\nb\tc\rd\"\\\$z") == repr("a\nb\tc\rd\"\\\$z")
+    ex_top = Base.Meta.parseall("helper(t) = t * 2;\nhelper")
+    @test ex_top.head === :toplevel
+    spre, sbody = Snapshot._split_preamble(ex_top, Set([:x]))
+    @test length(spre) == 1 && all(e -> !(e isa Expr && e.head === :toplevel), spre)
+    @test :helper in sbody && Expr[] isa Vector{Expr} && all(x -> x isa Expr, filter(x -> x isa Expr, sbody))
+
+    # Widget HTML introspection: quoted spaces, <option> text, selected-after-value, <textarea>, radio groups, unbounded number, step<=0
+    sel1 = Snapshot._introspect_select("<select><option value=\"two words\">label</option><option value=\"chosen\" selected>C</option><option>Plain Text</option></select>")
+    @test sel1 !== nothing
+    @test sel1.initial == "chosen"
+    @test sel1.domain == ["two words", "chosen", "Plain Text"]
+
+    ta1 = Snapshot._introspect_textarea("<textarea rows='3'>hello\nworld</textarea>")
+    @test ta1 !== nothing && ta1.initial == "hello\nworld"
+
+    num_unb = Snapshot._introspect_input_tag("<input type='number' value='7'>")
+    @test num_unb !== nothing && num_unb.initial == 7 && length(num_unb.domain) >= 4
+    @test Snapshot._introspect_input_tag("<input type='range' min='1' max='5' step='0'>") === nothing
+    @test Snapshot._introspect_input_tag("<input type='range' min='1' max='5' step='-1'>") === nothing
+
+    mix = Snapshot._introspect_widget_html("""
+      <form>
+        <input type="radio" name="grp" value="opt1">
+        <input type="radio" name="grp" value="opt2" checked>
+        <input type="range" min="1" max="4" value="2">
+        <input type="submit" value="Apply">
+      </form>
+    """)
+    @test mix !== nothing && mix.initial == Any["opt2", 2]
+
+    # Exporter security & CSS fixes: HTML-escaped title, URL-encoded islands_dirname, --pl-mono removed, dark ToC themes, no CLASSIC_THEMES_CSS duplication in fragments
+    @test occursin("src=\"./my%20nb%20%231.islands/shim.js\"", inject_islands_script("<html><head></head><body></body></html>", "my nb #1.islands"))
+    nb_toc = Pluto.SessionActions.open(session, TOC_SCROLL; run_async=false)
+    toc_frag = Snapshot.generate_therapy_html(nb_toc, mktempdir(), "evil <title>&", "dir with #hash.islands"; fragment=true)
+    @test !occursin("--pl-mono", toc_frag)
+    @test occursin("[data-theme=\"dracula\"]", toc_frag)
+    @test count("--color-base-100: #28293b", replace(toc_frag, ":root[data-theme=\"fun-light\"]" => ":root[data-theme=\"fun-light\"]")) <= 1
+    @test occursin("dir%20with%20%23hash.islands/shim.js", toc_frag)
+    toc_standalone = Snapshot.generate_therapy_html(nb_toc, mktempdir(), "a < b & c", nothing)
+    @test occursin("<title>a &lt; b &amp; c</title>", toc_standalone)
+    # Static WasmMakie single-figure font hoisting into shared_fonts_path
+    font_dir = mktempdir()
+    shared_fp = joinpath(font_dir, "shared-makie-fonts.json")
+    big_faces = "[{\"family\":\"TeX Gyre Heros\",\"data\":\"" * repeat("A", 5000) * "\"}]"
+    nb_toc_first = nb_toc.cells_dict[first(nb_toc.cell_order)]
+    orig_output = nb_toc_first.output
+    try
+        nb_toc_first.output = Pluto.CellOutput(;
+            body="<canvas></canvas><script>canvas2d_load_fonts($(big_faces)).then(__draw);</script>",
+            mime=MIME("text/html"),
+        )
+        h_std = Snapshot.generate_therapy_html(nb_toc, font_dir, "f_test", nothing; shared_fonts_path=shared_fp)
+        @test isfile(shared_fp)
+        @test read(shared_fp, String) == big_faces
+        @test !occursin(repeat("A", 5000), h_std)
+        @test occursin("window.__snapLoadSharedFonts(canvas2d_load_fonts)", h_std)
+        @test occursin("\"shared-makie-fonts.json\"", h_std)
+        h_frg = Snapshot.generate_therapy_html(nb_toc, font_dir, "f_test", nothing;
+            fragment=true, assets_base="__BASE__", shared_fonts_path=shared_fp)
+        @test !occursin(repeat("A", 5000), h_frg)
+        @test occursin("\"__BASE__/shared-makie-fonts.json\"", h_frg)
+    finally
+        nb_toc_first.output = orig_output
+    end
+    Pluto.SessionActions.shutdown(session, nb_toc; async=false)
 end
 
 println("SNAPSHOT TESTS DONE")

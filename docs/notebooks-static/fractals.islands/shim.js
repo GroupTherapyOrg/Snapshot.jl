@@ -168,11 +168,65 @@
     }
 
     // ─── manifest + lazy per-group wasm loading ───
-    const orig_fetch = window.fetch.bind(window)
+    const raw_fetch = window.__snapshotFetchRouter
+        ? window.__snapshotFetchRouter.raw_fetch
+        : window.fetch
+    const orig_fetch = (...args) => raw_fetch.apply(window, args)
+    const install_fetch_router = (handler) => {
+        let router = window.__snapshotFetchRouter
+        if (!router) {
+            const handlers = new Set()
+            const dispatch = (resource, options) => {
+                const url = typeof resource === "string" ? resource : (resource?.href ?? resource?.url ?? "")
+                const active = Array.from(handlers).reverse()
+                for (const h of active) {
+                    const res = h(resource, options, url, orig_fetch)
+                    if (res !== null) return res
+                }
+                return raw_fetch.call(window, resource, options)
+            }
+            router = {
+                raw_fetch,
+                orig_fetch,
+                dispatch,
+                handlers,
+                add(h) {
+                    if (handlers.size === 0 && window.fetch !== dispatch) window.fetch = dispatch
+                    handlers.add(h)
+                },
+                remove(h) {
+                    handlers.delete(h)
+                    if (handlers.size === 0) {
+                        if (window.fetch === dispatch) window.fetch = raw_fetch
+                        if (window.__snapshotFetchRouter === router) delete window.__snapshotFetchRouter
+                    }
+                },
+            }
+            window.__snapshotFetchRouter = router
+        }
+        router.add(handler)
+        return () => router.remove(handler)
+    }
+
     // Directory exports resolve files next to this script. Portable single-file
-    // exports install the same bytes in an explicit in-document asset registry,
+    // exports install the same bytes in an explicit in-document JSON asset registry,
     // avoiding every file:// fetch without maintaining a second runtime.
-    const embedded_assets = window.__snapshotEmbeddedAssets ?? null
+    const read_embedded_assets = () => {
+        if (window.__snapshotEmbeddedAssets) return window.__snapshotEmbeddedAssets
+        const el = document.getElementById("snapshot-embedded-assets")
+        if (el && el.tagName === "SCRIPT" && el.type === "application/json") {
+            const files = JSON.parse(el.textContent || "{}")
+            const reg = Object.freeze({ files: Object.freeze(files) })
+            window.__snapshotEmbeddedAssets = reg
+            return reg
+        }
+        return null
+    }
+    const embedded_assets = read_embedded_assets()
+    const is_lean_export = root !== document || !!embedded_assets ||
+        !!(document.currentScript && document.currentScript.hasAttribute &&
+           document.currentScript.hasAttribute("data-therapy-rerun"))
+    const needs_fetch_hook = !is_lean_export || typeof window.pluto_slider_server_url === "string"
     const assets_base = embedded_assets ? null : new URL(".", document.currentScript.src)
     const embedded_bytes = (name) => {
         const encoded = embedded_assets?.files?.[name]
@@ -182,107 +236,144 @@
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
         return bytes
     }
-    const embedded_text = (name) => new TextDecoder().decode(embedded_bytes(name))
+    const embedded_text = (name) => {
+        const entry = embedded_assets?.files?.[name]
+        if (entry === undefined) throw new Error(`embedded Snapshot asset missing: ${name}`)
+        return typeof entry === "string" ? new TextDecoder().decode(embedded_bytes(name)) : JSON.stringify(entry)
+    }
+    const embedded_json = (name) => {
+        const entry = embedded_assets?.files?.[name]
+        if (entry === undefined) throw new Error(`embedded Snapshot asset missing: ${name}`)
+        return typeof entry === "string" ? JSON.parse(embedded_text(name)) : entry
+    }
 
     let manifest_promise = null
     const load_manifest = () => {
-        manifest_promise ??= (embedded_assets
-            ? Promise.resolve(JSON.parse(embedded_text("islands.json")))
-            : orig_fetch(new URL("islands.json", assets_base)).then((r) => r.json()))
-            .then((m) => {
-                console.log(`🏝️ islands manifest: ${m.groups.length} group(s)`, m)
-                m.groups.forEach((g) => {
-                    g._instance = null
-                    g._render_tail = Promise.resolve()
+        if (!manifest_promise) {
+            manifest_promise = (embedded_assets
+                ? Promise.resolve(embedded_json("islands.json"))
+                : orig_fetch(new URL("islands.json", assets_base)).then((r) => {
+                    if (!r.ok) throw new Error(`could not load islands.json: HTTP ${r.status}`)
+                    return r.json()
+                }))
+                .then((m) => {
+                    console.log(`🏝️ islands manifest: ${m.groups.length} group(s)`, m)
+                    m.groups.forEach((g, idx) => {
+                        g._idx = idx
+                        g._instance = null
+                        g._render_tail = Promise.resolve()
+                        g._last_bonds = undefined
+                        g._initial_key = JSON.stringify((g.bonds ?? []).map((b) => b.initial ?? null))
+                        g._activated = false
+                    })
+                    return m
                 })
-                return m
-            })
+                .catch((e) => {
+                    manifest_promise = null
+                    throw e
+                })
+        }
         return manifest_promise
     }
 
     // Shared font atlas (font dedup): when the manifest carries `fonts_url`, the
-    // ~1.9 MB Makie font atlas lives in ONE shared file (referenced by URL) instead
-    // of being inlined into every notebook. Fetch + parse it once, cached, the same
-    // way we fetch the wasm (relative to assets_base).
+    // Makie font atlas lives in ONE shared file (referenced by URL) instead of
+    // being inlined into every notebook or group. Fetch + parse it once, cached.
     let shared_fonts_promise = null
     const load_shared_fonts = (m) => {
         if (!m || !m.fonts_url) return Promise.resolve([])
-        shared_fonts_promise ??= (embedded_assets
-            ? Promise.resolve(embedded_text(m.fonts_url))
-            : orig_fetch(new URL(m.fonts_url, assets_base)).then((r) => r.text()))
-            .then((t) => JSON.parse(t)).catch(() => [])
+        if (!shared_fonts_promise) {
+            shared_fonts_promise = (embedded_assets
+                ? Promise.resolve(embedded_json(m.fonts_url))
+                : orig_fetch(new URL(m.fonts_url, assets_base)).then((r) => {
+                    if (!r.ok) throw new Error(`could not load ${m.fonts_url}: HTTP ${r.status}`)
+                    return r.json()
+                }))
+                .catch((e) => {
+                    shared_fonts_promise = null
+                    throw e
+                })
+        }
         return shared_fonts_promise
     }
 
     const load_group = (group) => {
-        group._instance ??= (async () => {
-            // builtins: WasmTarget emits wasm:js-string imports for string
-            // production (axis labels, string(::Complex/::Float64)).
-            const compile_options = { builtins: ['js-string'] }
-            let mod
-            if (embedded_assets) {
-                mod = await WebAssembly.compile(embedded_bytes(group.wasm), compile_options)
-            } else {
-                const response = await orig_fetch(new URL(group.wasm, assets_base))
-                if (!response.ok) throw new Error(`could not load ${group.wasm}: HTTP ${response.status}`)
-                // compileStreaming is the fast path, but it deliberately rejects
-                // responses without Content-Type: application/wasm. Small local
-                // servers (notably Python installations whose MIME table comes
-                // from Windows) and some static hosts may label .wasm as generic
-                // binary data. The bytes are still valid: retry through compile()
-                // rather than leaving live HTML controls beside frozen SSR output.
-                try {
-                    mod = await WebAssembly.compileStreaming(response.clone(), compile_options)
-                } catch (stream_error) {
+        if (!group._instance) {
+            const p = (async () => {
+                // builtins: WasmTarget emits wasm:js-string imports for string
+                // production (axis labels, string(::Complex/::Float64)).
+                const compile_options = { builtins: ['js-string'] }
+                const m = await load_manifest()
+                let mod
+                if (embedded_assets) {
+                    mod = await WebAssembly.compile(embedded_bytes(group.wasm), compile_options)
+                } else {
+                    const response = await orig_fetch(new URL(group.wasm, assets_base))
+                    if (!response.ok) throw new Error(`could not load ${group.wasm}: HTTP ${response.status}`)
+                    // compileStreaming is the fast path, but it deliberately rejects
+                    // responses without Content-Type: application/wasm. Small local
+                    // servers and some static hosts may label .wasm as generic
+                    // binary data. Retry through compile() on raw bytes.
                     try {
-                        mod = await WebAssembly.compile(await response.arrayBuffer(), compile_options)
-                    } catch (compile_error) {
-                        try { compile_error.cause ??= stream_error } catch {}
-                        throw compile_error
+                        mod = await WebAssembly.compileStreaming(response.clone(), compile_options)
+                    } catch (stream_error) {
+                        try {
+                            mod = await WebAssembly.compile(await response.arrayBuffer(), compile_options)
+                        } catch (compile_error) {
+                            try { compile_error.cause ??= stream_error } catch {}
+                            throw compile_error
+                        }
                     }
                 }
-            }
-            // canvas provider (E-004): groups with figure cells carry their
-            // own glue (canvas2d_imports/canvas2d_load_fonts from the
-            // notebook's WasmMakie). Imports are fixed at instantiation, so
-            // the glue gets a PROXY ctx that forwards to group._ctx — each
-            // render points it at a fresh canvas.
-            let canvas2d = null
-            if (group.canvas_glue) {
-                const ctx_proxy = new Proxy({}, {
-                    get: (_, prop) => {
-                        const c = group._ctx
-                        const v = c ? c[prop] : undefined
-                        return typeof v === "function" ? v.bind(c) : v
-                    },
-                    set: (_, prop, val) => { const c = group._ctx; if (c) c[prop] = val; return true },
-                })
-                const factory = new Function(group.canvas_glue + "\nreturn { canvas2d_imports, canvas2d_load_fonts, create_back_buffer: typeof canvas2d_create_back_buffer === 'function' ? canvas2d_create_back_buffer : null, present_frame: typeof canvas2d_present_frame === 'function' ? canvas2d_present_frame : null };")()
-                group._canvas_api = factory
-                canvas2d = factory.canvas2d_imports(ctx_proxy)
-                try {
-                    // fonts are inline (group.canvas_fonts) OR externalized to a
-                    // shared file (manifest.fonts_url) — the dedup path.
-                    const _fonts = group.canvas_fonts != null
-                        ? JSON.parse(group.canvas_fonts)
-                        : await load_shared_fonts(await load_manifest())
-                    await factory.canvas2d_load_fonts(_fonts)
-                } catch (e) { console.warn("🏝️ canvas font load failed:", e) }
-            }
-            const tape = createSnapshotTape()
-            const imports = {}
-            for (const imp of WebAssembly.Module.imports(mod)) {
-                if (imp.module === "wasm:js-string") continue   // provided by builtins
-                ;(imports[imp.module] ||= {})[imp.name] =
-                    imp.module === "snapshot_io" ? tape.imports[imp.name]
-                    : imp.module === "Math" ? Math[imp.name]
-                    : imp.module === "canvas2d" && canvas2d ? canvas2d[imp.name]
-                    : () => 0
-            }
-            const ex = (await WebAssembly.instantiate(mod, imports)).exports
-            console.log(`🏝️ island loaded: ${group.wasm} [${group.bonds.map((b) => b.name).join(", ")}]`)
-            return { ex, tape, canvas_api: group._canvas_api ?? null }
-        })()
+                // canvas provider (E-004): groups with figure/image cells resolve
+                // canvas2d glue from group.canvas_glue or manifest.canvas_glue.
+                let canvas2d = null
+                const raw_glue = group.canvas_glue ??
+                    (group.cells?.some((c) => c.kind === "canvas") ? m.canvas_glue : null)
+                if (raw_glue) {
+                    const ctx_proxy = new Proxy({}, {
+                        get: (_, prop) => {
+                            const c = group._ctx
+                            const v = c ? c[prop] : undefined
+                            return typeof v === "function" ? v.bind(c) : v
+                        },
+                        set: (_, prop, val) => { const c = group._ctx; if (c) c[prop] = val; return true },
+                    })
+                    const factory = new Function(raw_glue + "\nreturn { canvas2d_imports, canvas2d_load_fonts: typeof canvas2d_load_fonts === 'function' ? canvas2d_load_fonts : null, create_back_buffer: typeof canvas2d_create_back_buffer === 'function' ? canvas2d_create_back_buffer : null, present_frame: typeof canvas2d_present_frame === 'function' ? canvas2d_present_frame : null };")()
+                    group._canvas_api = factory
+                    canvas2d = factory.canvas2d_imports(ctx_proxy)
+                    if (factory.canvas2d_load_fonts) {
+                        try {
+                            // fonts are inline (group.canvas_fonts) OR externalized to a
+                            // shared file (manifest.fonts_url) — the dedup path.
+                            const _fonts = group.canvas_fonts != null
+                                ? (typeof group.canvas_fonts === "string" ? JSON.parse(group.canvas_fonts) : group.canvas_fonts)
+                                : await load_shared_fonts(m)
+                            if (Array.isArray(_fonts) && _fonts.length > 0) {
+                                await factory.canvas2d_load_fonts(_fonts)
+                            }
+                        } catch (e) { console.warn("🏝️ canvas font load failed:", e) }
+                    }
+                }
+                const tape = createSnapshotTape()
+                const imports = {}
+                for (const imp of WebAssembly.Module.imports(mod)) {
+                    if (imp.module === "wasm:js-string") continue   // provided by builtins
+                    ;(imports[imp.module] ||= {})[imp.name] =
+                        imp.module === "snapshot_io" ? tape.imports[imp.name]
+                        : imp.module === "Math" ? Math[imp.name]
+                        : imp.module === "canvas2d" && canvas2d ? canvas2d[imp.name]
+                        : () => 0
+                }
+                const ex = (await WebAssembly.instantiate(mod, imports)).exports
+                console.log(`🏝️ island loaded: ${group.wasm} [${group.bonds.map((b) => b.name).join(", ")}]`)
+                return { ex, tape, canvas_api: group._canvas_api ?? null }
+            })().catch((e) => {
+                if (group._instance === p) group._instance = null
+                throw e
+            })
+            group._instance = p
+        }
         return group._instance
     }
 
@@ -298,7 +389,7 @@
             /js-string|string builtins/i.test(detail)) {
             return "this browser could not compile the WebAssembly island. " +
                 "Snapshot currently requires WebAssembly JavaScript string builtins " +
-                "(Chrome or Edge 130+, Firefox 134+, or another browser with equivalent support). " +
+                "(Chrome or Edge 130+, Firefox 134+, Safari 26.2+, or another browser with equivalent support). " +
                 "Update the browser and reload the page. Technical detail: " + detail
         }
         return "the compiled island threw while rendering in your browser: " + detail
@@ -398,8 +489,18 @@
     // runtime JS value (msgpack-decoded or manifest initial) -> tagged exact tree
     const value_tree = (d, v) => {
         switch (d.k) {
-            case "int": return { x: String(typeof v === "boolean" ? (v ? 1 : 0) : (typeof v === "number" ? Math.round(v) : v)) }
-            case "bits": return { x: d.w === 32 ? f32bits_of(v) : f64bits_of(v) }
+            case "int": {
+                if (typeof v === "boolean") return { x: v ? "1" : "0" }
+                if (typeof v === "bigint") return { x: v.toString() }
+                if (typeof v === "number") return { x: Number.isFinite(v) ? String(Math.round(v)) : "0" }
+                if (v === null || v === undefined || v === "") return { x: "0" }
+                const n = Number(v)
+                return { x: Number.isFinite(n) ? String(Math.round(n)) : "0" }
+            }
+            case "bits": {
+                const nv = (v === null || v === undefined || v === "") ? NaN : Number(v)
+                return { x: d.w === 32 ? f32bits_of(nv) : f64bits_of(nv) }
+            }
             case "char": return { x: String(typeof v === "string" ? v.codePointAt(0) : Number(v)) }
             case "str": return { s: String(v) }
             case "vec": return { a: (Array.isArray(v) ? v : []).map((x) => value_tree(d.el, x)) }
@@ -453,7 +554,9 @@ const _julia_float_str = (bitsStr) => {
     if (Number.isNaN(v)) return "NaN"
     if (v === Infinity) return "Inf"
     if (v === -Infinity) return "-Inf"
-    let s = String(v)
+    if (Object.is(v, -0)) return "-0.0"
+    const a = Math.abs(v)
+    let s = (v !== 0 && (a < 1e-4 || a >= 1e6)) ? v.toExponential() : String(v)
     if (s.includes("e")) {
         s = s.replace("e+", "e")
         if (!s.split("e")[0].includes(".")) s = s.replace("e", ".0e")
@@ -465,7 +568,13 @@ const _julia_float_str = (bitsStr) => {
 const _tree_leaf = (d, t) => {
     if (d.k === "fields" && d.leaf === "datetime") return _datetime_str(d, t)
     switch (d.k) {
-        case "int": return d.w === 1 ? (t.x === "1" || t.x === "true" ? "true" : "false") : t.x
+        case "int":
+            if (d.w === 1) return t.x === "1" || t.x === "true" ? "true" : "false"
+            if (d.signed === false) {
+                const w = d.w ?? 64
+                return "0x" + BigInt.asUintN(w, BigInt(t.x)).toString(16).padStart(w >> 2, "0")
+            }
+            return t.x
         case "bits": return _julia_float_str(t.x)
         case "char": return "'" + String.fromCodePoint(Number(t.x)) + "'"
         case "str": return JSON.stringify(typeof t.s === "string" ? t.s : new TextDecoder().decode(Uint8Array.from(t.s)))
@@ -548,8 +657,46 @@ const pluto_tree_body = (d, t, depth = 0) => {
                "<pluto-tree-prefix></pluto-tree-prefix>" +
                '<pluto-tree-items class="' + kind + '">' + rows + "</pluto-tree-items></pluto-tree>"
     }
-    const tree_to_html = (t) => {
+    const _tree_body_to_html = (b) => {
+        if (b == null) return ""
+        if (typeof b === "string") return _esc_tree(b)
+        if (typeof b === "object" && Array.isArray(b.elements)) {
+            const kind = _esc_tree(b.type ?? "Array")
+            const plong = _esc_tree(b.prefix ?? "")
+            const pshort = _esc_tree(b.prefix_short ?? "")
+            const prefix_html = (plong || pshort)
+                ? '<pluto-tree-prefix><span class="long">' + plong + '</span><span class="short">' + pshort + '</span></pluto-tree-prefix>'
+                : "<pluto-tree-prefix></pluto-tree-prefix>"
+            let rows = ""
+            for (const el of b.elements) {
+                if (el === "more") {
+                    rows += '<pluto-tree-more class="disabled"></pluto-tree-more>'
+                    continue
+                }
+                if (!Array.isArray(el) || el.length < 2) continue
+                const k = el[0]
+                const inner = el[1]
+                const cbody = Array.isArray(inner) && inner.length >= 1 ? inner[0] : inner
+                const cmime = Array.isArray(inner) && inner.length >= 2 ? inner[1] : "text/plain"
+                const vhtml = (cmime === "application/vnd.pluto.tree+object" || (cbody && typeof cbody === "object" && Array.isArray(cbody.elements)))
+                    ? _tree_body_to_html(cbody)
+                    : _esc_tree(cbody)
+                rows += "<p-r><p-k>" + _esc_tree(k) + "</p-k><p-v>" + vhtml + "</p-v></p-r>"
+            }
+            return '<pluto-tree class="collapsed ' + kind + '">' +
+                   prefix_html +
+                   '<pluto-tree-items class="' + kind + '">' + rows + "</pluto-tree-items></pluto-tree>"
+        }
+        return _esc_tree(String(b))
+    }
+    const tree_to_html = (t, desc = null) => {
         if (t == null) return ""
+        if (desc != null) {
+            if ((desc.k === "vec" || desc.k === "fields") && desc.leaf !== "datetime") {
+                return _tree_body_to_html(pluto_tree_body(desc, t))
+            }
+            return _esc_tree(_tree_leaf(desc, t))
+        }
         if ("x" in t) return _esc_tree(t.x)
         if ("s" in t) return '"' + _esc_tree(_decode_str(t.s)) + '"'
         if ("a" in t) return _tree_pluto("Array", t.a)
@@ -614,20 +761,24 @@ const pluto_tree_body = (d, t, depth = 0) => {
             return { frame: cv, w, h, present_frame: canvas_api?.present_frame ?? null }
         }
         return group.cells.map((cell) => {
-            if (cell.kind === "tree") {
+            try {
+                if (cell.kind === "tree") {
+                    load_args()
+                    ex[cell.fn]()
+                    const walked = tape.readTree(cell.desc)
+                    const body = pluto_tree_body(cell.desc, walked)
+                    return { id: cell.id, kind: cell.kind, body, html: _tree_body_to_html(body) }
+                }
+                if (cell.kind === "canvas")
+                    return { id: cell.id, kind: cell.kind, ...render_canvas(cell) }
                 load_args()
                 ex[cell.fn]()
-                const walked = tape.readTree(cell.desc)
-                return { id: cell.id, kind: cell.kind,
-                         body: pluto_tree_body(cell.desc, walked),
-                         html: tree_to_html(walked) }
+                const s = tape.readString()
+                return { id: cell.id, kind: cell.kind, body: s, html: s }
+            } catch (err) {
+                group._ctx = null
+                return { id: cell.id, kind: cell.kind, group, error: err }
             }
-            if (cell.kind === "canvas")
-                return { id: cell.id, kind: cell.kind, ...render_canvas(cell) }
-            load_args()
-            ex[cell.fn]()
-            const s = tape.readString()
-            return { id: cell.id, kind: cell.kind, body: s, html: s }
         })
       })
       group._render_tail = run.then(() => undefined, () => undefined)
@@ -663,7 +814,9 @@ const pluto_tree_body = (d, t, depth = 0) => {
         // (which CellOutput uses to invalidate) + persist_js_state + logs + runtime.
         const patches = []
         for (const cell of cells) {
-            const body = cell.kind === "canvas" ? legacy_canvas_html(cell) : cell.body
+            const body = cell.error
+                ? `<div class="markdown ${WARN_CLASS}"><div class="snap-card"><p class="snap-card-title">Runtime error</p><div class="snap-why">${_esc_tree(runtime_failure_message(cell.error))}</div></div></div>`
+                : cell.kind === "canvas" ? legacy_canvas_html(cell) : cell.body
             patches.push({ op: "replace", path: ["cell_results", cell.id, "logs"], value: [] })
             patches.push({ op: "replace", path: ["cell_results", cell.id, "output", "body"], value: body })
             patches.push({ op: "replace", path: ["cell_results", cell.id, "output", "persist_js_state"], value: true })
@@ -682,11 +835,84 @@ const pluto_tree_body = (d, t, depth = 0) => {
     let lean_latest = {}
     let lean_running = false
     let lean_scheduled = false
+    let lean_raf_id = null
     let lean_waiters = []
+    let lazy_observer = null
+    let lazy_target_groups = null
+    const find_bond_els = (name) => Array.from(root.querySelectorAll("bond[def]")).filter((el) => el.getAttribute("def") === name)
+    const is_near_viewport = (el, margin) => {
+        if (!el || !el.getBoundingClientRect) return true
+        const r = el.getBoundingClientRect()
+        if (r.width === 0 && r.height === 0 && r.top === 0 && r.bottom === 0) return false
+        const vh = window.innerHeight || document.documentElement.clientHeight || 800
+        return r.top <= vh + margin && r.bottom >= -margin
+    }
+    const ensure_lazy_observer = (m) => {
+        if (lazy_observer || !m?.groups?.length) return
+        if (typeof IntersectionObserver !== "function") {
+            m.groups.forEach((g) => { g._activated = true })
+            return
+        }
+        lazy_target_groups = new WeakMap()
+        lazy_observer = new IntersectionObserver((entries) => {
+            let activated_any = false
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue
+                const list = lazy_target_groups?.get(entry.target) ?? []
+                for (const g of list) {
+                    if (!g._activated) {
+                        g._activated = true
+                        activated_any = true
+                    }
+                }
+                lazy_observer?.unobserve(entry.target)
+            }
+            if (activated_any && !runtime.disposed) schedule_lean_render()
+        }, { rootMargin: "300px 0px" })
+        for (const g of m.groups) {
+            const targets = []
+            for (const c of g.cells ?? []) {
+                const mount = find_mount(c.id)
+                if (mount) {
+                    targets.push(mount)
+                    if (mount.parentElement) targets.push(mount.parentElement)
+                }
+            }
+            for (const b of g.bonds ?? []) {
+                for (const el of find_bond_els(b.name)) targets.push(el)
+            }
+            if (!targets.length) {
+                g._activated = true
+                continue
+            }
+            for (const el of targets) {
+                if (is_near_viewport(el, 300)) g._activated = true
+                const list = lazy_target_groups.get(el) ?? []
+                if (!list.includes(g)) list.push(g)
+                lazy_target_groups.set(el, list)
+                lazy_observer.observe(el)
+            }
+        }
+    }
+    const group_bond_key = (group, values) =>
+        JSON.stringify((group.bonds ?? []).map((b) => {
+            const v = values?.[b.name]
+            return v === undefined ? (b.initial ?? null) : v
+        }))
+
     const on_animation_frame = (f) => new Promise((resolve) =>
-        requestAnimationFrame(() => { f(); resolve() }))
+        requestAnimationFrame(() => {
+            if (!runtime.disposed) f()
+            resolve()
+        }))
+
+    const clear_mount_warnings = (mount) => {
+        if (!mount) return
+        mount.querySelectorAll("." + WARN_CLASS).forEach((w) => w.remove())
+    }
 
     const present_canvas = (cell, mount, seq) => {
+        clear_mount_warnings(mount)
         let front = mount.querySelector("canvas.wasmmakie-island, canvas")
         if (!front) {
             front = document.createElement("canvas")
@@ -713,23 +939,35 @@ const pluto_tree_body = (d, t, depth = 0) => {
         }
     }
 
+    const show_cell_failure = (cell_id, group, e) => {
+        const mount = find_mount(cell_id)
+        if (!mount) return
+        clear_mount_warnings(mount)
+        const norm_group = group ? {
+            bonds: (group.bonds ?? []).map((b) => typeof b === "string" ? b : b.name),
+            arg_types: group.arg_types,
+        } : null
+        mount.prepend(warning_node({
+            id: cell_id,
+            reasons: [],
+            diag: { kind: "runtime", construct: runtime_failure_message(e) },
+        }, norm_group))
+    }
+
     const show_runtime_failure = (group, e) => {
         console.warn("🏝️ island render failed:", e)
         for (const cell of group.cells ?? []) {
-            const mount = find_mount(cell.id)
-            if (mount && !mount.querySelector("." + WARN_CLASS))
-                mount.prepend(warning_node({
-                    id: null,
-                    reasons: [],
-                    diag: { kind: "runtime", construct: runtime_failure_message(e) },
-                }, null))
+            show_cell_failure(cell.id, group, e)
         }
     }
 
     const schedule_lean_render = () => {
         if (runtime.disposed || lean_scheduled || lean_running) return
         lean_scheduled = true
-        requestAnimationFrame(run_lean_render)
+        lean_raf_id = requestAnimationFrame(() => {
+            lean_raf_id = null
+            if (!runtime.disposed) run_lean_render()
+        })
     }
 
     const run_lean_render = async () => {
@@ -737,28 +975,50 @@ const pluto_tree_body = (d, t, depth = 0) => {
         if (runtime.disposed || lean_running) return
         lean_running = true
         const seq = lean_seq
-        const values = lean_latest
+        const snapshot = lean_latest
+        const values = snapshot.values
+        const dirty_bond = snapshot.dirtyBond
         const rendered = []
         const failures = []
+        const committed = []
         let fatal = null
         try {
             const m = await load_manifest()
+            ensure_lazy_observer(m)
             for (const group of m.groups) {
+                if (dirty_bond && (group.bonds ?? []).some((b) => b.name === dirty_bond)) {
+                    group._activated = true
+                }
+                const key = group_bond_key(group, values)
+                if (!group._activated && key !== group._initial_key) {
+                    group._activated = true
+                }
+                if (!group._activated || key === group._last_bonds) continue
                 try {
-                    rendered.push(...await render_group_cells(group, (name) => values[name]))
+                    const cells = await render_group_cells(group, (name) => values[name])
+                    rendered.push(...cells)
+                    committed.push([group, key])
                 } catch (e) {
                     failures.push([group, e])
                 }
             }
-            // A newer input arrived while wasm was drawing. Keep the old visible
-            // frame intact and discard this obsolete back buffer wholesale.
-            if (seq === lean_seq) {
+            // A newer input arrived while wasm was drawing, or runtime disposed.
+            // Keep the old visible frame intact and discard obsolete back buffers.
+            if (!runtime.disposed && seq === lean_seq) {
                 await on_animation_frame(() => {
+                    for (const [group, key] of committed) group._last_bonds = key
                     for (const c of rendered) {
                         const mount = find_mount(c.id)
                         if (!mount) continue
-                        if (c.kind === "canvas") present_canvas(c, mount, seq)
-                        else mount.innerHTML = c.html ?? c.body
+                        if (c.error) {
+                            console.warn("🏝️ cell render failed:", c.id, c.error)
+                            show_cell_failure(c.id, c.group, c.error)
+                        } else if (c.kind === "canvas") {
+                            present_canvas(c, mount, seq)
+                        } else {
+                            clear_mount_warnings(mount)
+                            mount.innerHTML = c.html ?? c.body
+                        }
                     }
                     for (const [group, e] of failures) show_runtime_failure(group, e)
                 })
@@ -771,7 +1031,9 @@ const pluto_tree_body = (d, t, depth = 0) => {
             console.warn("🏝️ island scheduler failed:", e)
         } finally {
             lean_running = false
-            if (fatal && seq === lean_seq) {
+            if (runtime.disposed) {
+                lean_waiters.splice(0).forEach((w) => w.resolve())
+            } else if (fatal && seq === lean_seq) {
                 const done = lean_waiters.filter((w) => w.seq <= seq)
                 lean_waiters = lean_waiters.filter((w) => w.seq > seq)
                 done.forEach((w) => w.reject(fatal))
@@ -782,9 +1044,9 @@ const pluto_tree_body = (d, t, depth = 0) => {
     // The lean exported page calls this with a complete bond snapshot. The
     // returned promise resolves when that snapshot—or a newer superseding one—
     // has been presented, preserving the existing host contract.
-    const render_all = (bondValues) => {
+    const render_all = (bondValues, dirtyBond = null) => {
         if (runtime.disposed) return Promise.resolve()
-        lean_latest = bondValues
+        lean_latest = { values: bondValues, dirtyBond }
         const seq = ++lean_seq
         const promise = new Promise((resolve, reject) => lean_waiters.push({ seq, resolve, reject }))
         schedule_lean_render()
@@ -794,19 +1056,20 @@ const pluto_tree_body = (d, t, depth = 0) => {
     if (root !== document) root.__pi_renderAll = render_all
     window.__pi_renderAll = render_all
 
-    const fetch_wrapper = (resource, options) => {
-        // resource may be a string, URL, or Request
-        const url = typeof resource === "string" ? resource : (resource.href ?? resource.url ?? "")
-        const passthrough = () => orig_fetch(resource, options)
-        const wrap = (p) => p.catch((e) => { console.error("🏝️ shim error, passing through:", e); return passthrough() })
-        const m_get = url.match(/staterequest\/[^/]+\/([^/?]+)/)
-        if (m_get) return wrap(handle_staterequest(b64url_decode(m_get[1]), passthrough))
-        if (/staterequest\/[^/]+\/?(\?|$)/.test(url) && options?.method === "POST")
-            return wrap(handle_staterequest(new Uint8Array(options.body), passthrough))
-        if (/bondconnections\/[^/]+\/?$/.test(url)) return wrap(handle_bondconnections(passthrough))
-        return passthrough()
+    let uninstall_fetch = null
+    if (needs_fetch_hook) {
+        const fetch_handler = (resource, options, url, passthrough_orig) => {
+            const passthrough = () => passthrough_orig(resource, options)
+            const wrap = (p) => p.catch((e) => { console.error("🏝️ shim error, passing through:", e); return passthrough() })
+            const m_get = url.match(/staterequest\/[^/]+\/([^/?]+)/)
+            if (m_get) return wrap(handle_staterequest(b64url_decode(m_get[1]), passthrough))
+            if (/staterequest\/[^/]+\/?(\?|$)/.test(url) && options?.method === "POST")
+                return wrap(handle_staterequest(new Uint8Array(options.body), passthrough))
+            if (/bondconnections\/[^/]+\/?$/.test(url)) return wrap(handle_bondconnections(passthrough))
+            return null
+        }
+        uninstall_fetch = install_fetch_router(fetch_handler)
     }
-    window.fetch = fetch_wrapper
 
     // ─── fallback-warning chrome ───
     // Cells that are part of a @bind group but did NOT make it into a wasm
@@ -852,13 +1115,12 @@ const pluto_tree_body = (d, t, depth = 0) => {
       letter-spacing:.02em;color:var(--color-base-content,#1f2937);
       background:color-mix(in srgb,var(--color-warning,#f59e0b) 14%,var(--color-base-100,#fff));
       border:1px solid color-mix(in srgb,var(--color-warning,#f59e0b) 38%,transparent)}`
-    let card_css_injected = false
     const ensure_card_css = () => {
-        if (card_css_injected) return
+        if (document.getElementById("snapshot-card-css")) return
         const st = document.createElement("style")
+        st.id = "snapshot-card-css"
         st.textContent = CARD_CSS + BOND_CSS
         document.head.append(st)
-        card_css_injected = true
     }
 
     // strip the sandbox-module gensym from diagnostic text ("Main.var\"##SnapshotCompile#287\".string" → "string")
@@ -874,6 +1136,19 @@ const pluto_tree_body = (d, t, depth = 0) => {
         ir_node: "an unsupported IR construct",
         validation: "an emitted-module validation failure",
         runtime: "a runtime error in the browser",
+        outside_subset: "code outside Julia's static trim subset",
+        rejectionerror: "a WasmTarget subset rejection",
+        unresolved_call: "a dynamically dispatched call",
+        unresolved_invoke: "a dynamic method invocation",
+        unresolved_builtin_call: "an unresolved built-in call",
+        unresolved_function_call: "an unresolved function call",
+        unresolved_call_argument: "an abstractly typed call argument",
+        runtime_ccall: "a runtime-dependent C call",
+        unported: "an unported compiler construct",
+        unquarantined: "an unimplemented compiler construct",
+        programerror: "a module export conflict or configuration error",
+        invalidmodule: "an invalid WebAssembly module",
+        internal: "an internal compiler error",
     }
 
     // scroll-to + flash the offending cell (lean export mount or classic Pluto DOM)
@@ -1076,12 +1351,21 @@ const pluto_tree_body = (d, t, depth = 0) => {
 
     let report_promise = null
     const load_report = () => {
-        report_promise ??= (embedded_assets
-            ? Promise.resolve(embedded_assets.files?.["report.json"]
-                ? JSON.parse(embedded_text("report.json")) : null)
-            : orig_fetch(new URL("report.json", assets_base))
-                .then((r) => (r.ok ? r.json() : null)))
-            .catch(() => null)
+        if (!report_promise) {
+            report_promise = (embedded_assets
+                ? Promise.resolve(embedded_assets.files?.["report.json"] !== undefined
+                    ? embedded_json("report.json") : null)
+                : orig_fetch(new URL("report.json", assets_base))
+                    .then((r) => {
+                        if (r.status === 404) return null
+                        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+                        return r.json()
+                    }))
+                .catch(() => {
+                    report_promise = null
+                    return null
+                })
+        }
         return report_promise
     }
 
@@ -1100,8 +1384,15 @@ const pluto_tree_body = (d, t, depth = 0) => {
         if (runtime.disposed) return
         runtime.disposed = true
         decorate_observer.disconnect()
+        lazy_observer?.disconnect()
+        lazy_observer = null
         clearTimeout(decorate_scheduled)
-        if (window.fetch === fetch_wrapper) window.fetch = orig_fetch
+        if (lean_raf_id !== null) {
+            cancelAnimationFrame(lean_raf_id)
+            lean_raf_id = null
+        }
+        uninstall_fetch?.()
+        uninstall_fetch = null
         if (root !== document && root.__pi_renderAll === render_all) delete root.__pi_renderAll
         if (window.__pi_renderAll === render_all) delete window.__pi_renderAll
         lean_waiters.splice(0).forEach((w) => w.resolve())
@@ -1110,5 +1401,7 @@ const pluto_tree_body = (d, t, depth = 0) => {
     }
     window.addEventListener("therapy:router:before-swap", runtime.dispose, { once: true })
 
-    console.log("🏝️ wasm islands shim installed (fetch interception active)")
+    console.log(needs_fetch_hook
+        ? "🏝️ wasm islands shim installed (fetch interception active)"
+        : "🏝️ wasm islands shim installed (lean runtime active)")
 })()

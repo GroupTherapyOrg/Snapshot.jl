@@ -95,23 +95,128 @@ function _has_bind_macrocall(ex)::Bool
     return any(_has_bind_macrocall, ex.args)
 end
 
+function _find_matching_paren(s::AbstractString, open_idx::Int)::Union{Int,Nothing}
+    n = lastindex(s)
+    (open_idx <= n && s[open_idx] == '(') || return nothing
+    depth = 0
+    k = open_idx
+    prev = '\0'
+    while k <= n
+        c = s[k]
+        if c == '#'
+            nk = k < n ? nextind(s, k) : n + 1
+            if nk <= n && s[nk] == '='
+                # block comment #= ... =#
+                bdepth = 1
+                k = nk < n ? nextind(s, nk) : n + 1
+                while k <= n && bdepth > 0
+                    c1 = s[k]
+                    nk2 = k < n ? nextind(s, k) : n + 1
+                    if c1 == '#' && nk2 <= n && s[nk2] == '='
+                        bdepth += 1
+                        k = nk2 < n ? nextind(s, nk2) : n + 1
+                    elseif c1 == '=' && nk2 <= n && s[nk2] == '#'
+                        bdepth -= 1
+                        k = nk2 < n ? nextind(s, nk2) : n + 1
+                    else
+                        k = nk2
+                    end
+                end
+                prev = '#'
+                continue
+            else
+                # line comment # ... \n
+                while k <= n && s[k] != '\n'
+                    k = k < n ? nextind(s, k) : n + 1
+                end
+                prev = '\n'
+                k <= n && (k = k < n ? nextind(s, k) : n + 1)
+                continue
+            end
+        elseif c == '"'
+            n1 = k < n ? nextind(s, k) : n + 1
+            n2 = n1 <= n ? nextind(s, n1) : n + 1
+            triple = (n1 <= n && s[n1] == '"' && n2 <= n && s[n2] == '"')
+            if triple
+                k = n2 < n ? nextind(s, n2) : n + 1
+                while k <= n
+                    sc = s[k]
+                    if sc == '\\' && k < n
+                        k = nextind(s, k)
+                        k = k < n ? nextind(s, k) : n + 1
+                    elseif sc == '$' && k < n && s[nextind(s, k)] == '('
+                        sub_end = _find_matching_paren(s, nextind(s, k))
+                        k = sub_end === nothing ? (nextind(s, k) < n ? nextind(s, nextind(s, k)) : n + 1) :
+                            (sub_end < n ? nextind(s, sub_end) : n + 1)
+                    elseif sc == '"'
+                        t1 = k < n ? nextind(s, k) : n + 1
+                        t2 = t1 <= n ? nextind(s, t1) : n + 1
+                        if t1 <= n && s[t1] == '"' && t2 <= n && s[t2] == '"'
+                            k = t2 < n ? nextind(s, t2) : n + 1
+                            break
+                        end
+                        k = t1
+                    else
+                        k = k < n ? nextind(s, k) : n + 1
+                    end
+                end
+            else
+                k = n1
+                while k <= n
+                    sc = s[k]
+                    if sc == '\\' && k < n
+                        k = nextind(s, k)
+                        k = k < n ? nextind(s, k) : n + 1
+                    elseif sc == '$' && k < n && s[nextind(s, k)] == '('
+                        sub_end = _find_matching_paren(s, nextind(s, k))
+                        k = sub_end === nothing ? (nextind(s, k) < n ? nextind(s, nextind(s, k)) : n + 1) :
+                            (sub_end < n ? nextind(s, sub_end) : n + 1)
+                    elseif sc == '"'
+                        k = k < n ? nextind(s, k) : n + 1
+                        break
+                    else
+                        k = k < n ? nextind(s, k) : n + 1
+                    end
+                end
+            end
+            prev = '"'
+            continue
+        elseif c == '\'' && !(isletter(prev) || isdigit(prev) || prev in ('_', '\'', ')', ']', '}'))
+            k = k < n ? nextind(s, k) : n + 1
+            if k <= n && s[k] == '\\' && k < n
+                k = nextind(s, k)
+            end
+            while k <= n && s[k] != '\'' && s[k] != '\n'
+                k = k < n ? nextind(s, k) : n + 1
+            end
+            k <= n && s[k] == '\'' && (k = k < n ? nextind(s, k) : n + 1)
+            prev = '\''
+            continue
+        end
+        c == '(' && (depth += 1)
+        c == ')' && (depth -= 1)
+        depth == 0 && return k
+        prev = c
+        k = k < n ? nextind(s, k) : n + 1
+    end
+    return nothing
+end
+
 function _extract_dollar_interpolations(s::AbstractString)::Vector{String}
     out = String[]
     i = firstindex(s)
     n = lastindex(s)
     while i <= n
-        if s[i] == '$' && i < n
+        c = s[i]
+        if c == '\\' && i < n
+            ni = nextind(s, i)
+            i = ni < n ? nextind(s, ni) : n + 1
+            continue
+        elseif c == '$' && i < n
             j = nextind(s, i)
             if s[j] == '('
-                depth = 0
-                k = j
-                while k <= n
-                    s[k] == '(' && (depth += 1)
-                    s[k] == ')' && (depth -= 1)
-                    depth == 0 && break
-                    k = nextind(s, k)
-                end
-                if depth == 0 && k > j
+                k = _find_matching_paren(s, j)
+                if k !== nothing && k > j
                     push!(out, String(s[nextind(s, j):prevind(s, k)]))
                     i = k < n ? nextind(s, k) : n + 1
                     continue
@@ -669,39 +774,31 @@ function _sentinelize_interpolations(code::String, should::Function=(_ -> true);
     n = lastindex(code)
     while i <= n
         c = code[i]
-        if c == '$' && i < n
+        if c == '\\' && i < n
+            j = nextind(code, i)
+            print(out, c, code[j])
+            i = j < n ? nextind(code, j) : n + 1
+            continue
+        elseif c == '$' && i < n
             j = nextind(code, i)
             if code[j] == '('
-                # balanced-paren expression
-                depth = 0
-                k = j
-                while k <= n
-                    code[k] == '(' && (depth += 1)
-                    code[k] == ')' && (depth -= 1)
-                    depth == 0 && break
-                    k = nextind(code, k)
-                end
-                inner = code[nextind(code, j):prevind(code, k)]
-                ex = Meta.parse(inner; raise=false)
-                if should(ex)
-                    if _is_markdownish(ex)
-                        # reactive NESTED markdown (e.g. `keep_working(md"…$(f(n))…")`):
-                        # keep the wrapper VERBATIM so markdown renders it as a proper
-                        # block (a sentinel here would land inside a `<p>` and the
-                        # spliced admonition `<div>` wouldn't match native), and
-                        # recurse into its inner md so only the inner scalars become
-                        # holes. `slots` is shared so sentinel numbering stays global
-                        # and in document order.
-                        print(out, "\$(", _nested_md_resentinelize(inner, should, slots), ")")
+                k = _find_matching_paren(code, j)
+                if k !== nothing && k > j
+                    inner = code[nextind(code, j):prevind(code, k)]
+                    ex = Meta.parse(inner; raise=false)
+                    if should(ex)
+                        if _is_markdownish(ex)
+                            print(out, "\$(", _nested_md_resentinelize(inner, should, slots), ")")
+                        else
+                            push!(slots, Expr(:block, ex))
+                            print(out, _SLOT, length(slots), "QQ")
+                        end
                     else
-                        push!(slots, Expr(:block, ex))
-                        print(out, _SLOT, length(slots), "QQ")
+                        print(out, code[i:k])   # "$(...)" verbatim -> bakes natively
                     end
-                else
-                    print(out, code[i:k])   # "$(…)" verbatim → bakes natively
+                    i = k < n ? nextind(code, k) : n + 1
+                    continue
                 end
-                i = nextind(code, k)
-                continue
             elseif code[j] == '_' || isletter(code[j])
                 k = j
                 while k <= n && (code[k] == '_' || isletter(code[k]) || isdigit(code[k]) || code[k] == '!')
@@ -724,23 +821,39 @@ function _sentinelize_interpolations(code::String, should::Function=(_ -> true);
     (String(take!(out)), slots)
 end
 
-"Rewrite the SOURCE of a markdown-valued interpolation (e.g. `keep_working(md\"…\")`)
-so its FIRST nested md\"…\" / md\\\"\\\"\\\"…\\\"\\\"\\\" literal has its own
-interpolations bond-aware-sentinelized in place. Inner slots are appended to the
-shared `slots` (global, document-order numbering). The wrapper call is left intact
-so the rendered skeleton keeps the admonition as a proper block element."
+"Rewrite the SOURCE of a markdown-valued interpolation (e.g. `keep_working(md\"...\")`)
+so ALL nested md\"...\" / md\"\"\"...\"\"\" literals have their own interpolations
+bond-aware-sentinelized in place in left-to-right document order."
 function _nested_md_resentinelize(src::AbstractString, should::Function, slots::Vector)
     s = String(src)
-    for (re, qo, qc) in ((r"md\"\"\"(.*?)\"\"\""s, "md\"\"\"", "\"\"\""),
-                         (r"md\"((?:\\.|[^\"\\])*)\""s, "md\"", "\""))
-        m = match(re, s)
-        m === nothing && continue
+    out = IOBuffer()
+    pos = firstindex(s)
+    n_bytes = ncodeunits(s)
+    re_triple = r"md\"\"\"(.*?)\"\"\""s
+    re_single = r"md\"((?:\\.|[^\"\\])*)\""s
+    while pos <= n_bytes
+        m_tri = match(re_triple, s, pos)
+        m_sng = match(re_single, s, pos)
+        m = if m_tri === nothing
+            m_sng
+        elseif m_sng === nothing
+            m_tri
+        else
+            m_tri.offset <= m_sng.offset ? m_tri : m_sng
+        end
+        if m === nothing
+            print(out, SubString(s, pos))
+            break
+        end
+        qo, qc = m === m_tri ? ("md\"\"\"", "\"\"\"") : ("md\"", "\"")
+        if m.offset > pos
+            print(out, s[pos:prevind(s, m.offset)])
+        end
         inner2, _ = _sentinelize_interpolations(String(m.captures[1]), should; slots=slots)
-        a = m.offset - 1
-        b = m.offset + ncodeunits(m.match)   # first byte past the match
-        return s[1:a] * qo * inner2 * qc * (b > ncodeunits(s) ? "" : s[b:end])
+        print(out, qo, inner2, qc)
+        pos = m.offset + ncodeunits(m.match)
     end
-    s
+    String(take!(out))
 end
 
 "Is this cell a plain md\"…\" macrocall cell?"
@@ -836,8 +949,9 @@ arg is md\"…\", e.g. `correct(md\"…\")`) — needing HTML rendering, not `st
 function _is_markdownish(ex)
     ex = _slot_inner(ex)
     _is_md_cell(ex) && return true
-    if ex isa Expr && ex.head === :call && length(ex.args) >= 2
-        return any(a -> _is_md_cell(_slot_inner(a)), ex.args[2:end])
+    if ex isa Expr && ex.head in (:call, :if, :elseif, :block, :tuple, :vect, :&&, :||)
+        start = ex.head === :call ? 2 : 1
+        return any(a -> _is_markdownish(a), ex.args[start:end])
     end
     false
 end
@@ -992,7 +1106,7 @@ function _plan_cell(
                                   reasons=collect(String, reasons)), Expr[])
 
     cr === nothing && return fail("cell has no output in original state")
-    is_bind_cell(cell) && return fail("dependent cell re-defines a bond (bond-defines-bond) — unsupported in v0")
+    is_bind_cell(cell) && return fail("dependent cell re-defines a bond (bond-defines-bond): unsupported")
 
     ex = _parse_cell(cell)
     ex === nothing && return fail("cell failed to parse")
@@ -1113,7 +1227,7 @@ function _plan_cell(
         body_kind = :tree
         val
     else
-        return fail("unsupported output mime $(mime) in v0 (text/plain & md-text/html only)")
+        return fail("unsupported output mime $(mime)")
     end
 
     # Baked bonds take the raw client value as their parameter (named distinctly)
@@ -1153,10 +1267,17 @@ _plain_body(x)::String = string(x)
 # Concrete Type values (e.g. `typeof(x)` in a reactive cell) format via Base.show(::IO, ::Type)
 # reflection machinery, which traps in WasmGC. Constant-fold the exact Julia `string(T)` string.
 @generated _plain_body(::Type{T}) where {T} = Expr(:quote, string(T))
-# escape_string traps `unreachable` in wasm (WASM_FINDINGS #4) — replace-chain
-# covers backslash+quote, the dominant cases; the oracle catches exotica.
-_plain_body(s::String)::String =
-    "\"" * replace(replace(s, "\\" => "\\\\"), "\"" => "\\\"") * "\""
+# escape_string traps `unreachable` in wasm (WASM_FINDINGS #4) — two-arg
+# replace steps compile cleanly to trim-safe calls while preserving string escapes.
+function _plain_body(s::String)::String
+    t = replace(s, "\\" => "\\\\")
+    t = replace(t, "\"" => "\\\"")
+    t = replace(t, "\n" => "\\n")
+    t = replace(t, "\r" => "\\r")
+    t = replace(t, "\t" => "\\t")
+    t = replace(t, "\$" => "\\\$")
+    return "\"" * t * "\""
+end
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Raw-HTML widget introspection — bonds with no initial_value/possible_values
@@ -1201,22 +1322,119 @@ function _widget_introspect(original_state, topology, bond_name::Symbol)
     _introspect_widget_html(body)
 end
 
-"Parse ONE <select>…</select> block: options' values are the domain (strings)."
+function _html_attr(tag::AbstractString, name::AbstractString)
+    for pat in (
+        Regex("\\b$(name)\\s*=\\s*\"([^\"]*)\"", "i"),
+        Regex("\\b$(name)\\s*=\\s*'([^']*)'", "i"),
+        Regex("\\b$(name)\\s*=\\s*([^\\s\"'>/]+)", "i"),
+    )
+        m = match(pat, tag)
+        m !== nothing && return String(m.captures[1])
+    end
+    nothing
+end
+
+_has_html_attr(tag::AbstractString, name::AbstractString)::Bool =
+    occursin(Regex("(?:^|[\\s/])$(name)(?=[\\s=/>]|\$)", "i"), tag)
+
+_unescape_html_basic(s::AbstractString) =
+    replace(replace(replace(replace(replace(String(s),
+        "&lt;" => "<"), "&gt;" => ">"), "&quot;" => "\""), "&#39;" => "'"), "&amp;" => "&")
+
+"Parse ONE <select>...</select> block: options' values (or option text when
+value= is omitted) are the domain (strings)."
 function _introspect_select(selhtml::AbstractString)
-    opts = [String(o.captures[1]) for o in eachmatch(r"<option\b[^>]*value\s*=\s*[\"']?([^\"'\s>]+)"i, selhtml)]
+    opts = String[]
+    selected_opts = String[]
+    for om in eachmatch(r"<option\b([^>]*)>(.*?)</option>"is, selhtml)
+        attrs = om.captures[1]
+        inner = _unescape_html_basic(strip(replace(om.captures[2], r"<[^>]+>" => "")))
+        val = something(_html_attr(attrs, "value"), inner)
+        push!(opts, val)
+        _has_html_attr(attrs, "selected") && push!(selected_opts, val)
+    end
+    if isempty(opts)
+        for om in eachmatch(r"<option\b([^>]*)>([^<]*)"i, selhtml)
+            attrs = om.captures[1]
+            val = something(_html_attr(attrs, "value"), _unescape_html_basic(strip(om.captures[2])))
+            isempty(val) && _html_attr(attrs, "value") === nothing && continue
+            push!(opts, val)
+            _has_html_attr(attrs, "selected") && push!(selected_opts, val)
+        end
+    end
     isempty(opts) && return nothing
-    sel = match(r"<option\b[^>]*selected[^>]*value\s*=\s*[\"']?([^\"'\s>]+)"i, selhtml)
-    (initial=sel === nothing ? opts[1] : String(sel.captures[1]), domain=opts)
+    sel_hdr = match(r"^<select\b([^>]*)>"i, selhtml)
+    is_multiple = sel_hdr !== nothing && _has_html_attr(sel_hdr.captures[1], "multiple")
+    if is_multiple
+        dom = Any[Any[], [opts[1]]]
+        length(opts) >= 2 && push!(dom, [opts[1], opts[2]])
+        return (initial=Any[selected_opts...], domain=dom)
+    end
+    init = isempty(selected_opts) ? opts[1] : selected_opts[1]
+    (initial=init, domain=opts)
+end
+
+function _introspect_textarea(tahtml::AbstractString)
+    m = match(r"<textarea\b[^>]*>(.*?)</textarea>"is, tahtml)
+    m === nothing && return nothing
+    v0 = _unescape_html_basic(String(m.captures[1]))
+    (initial=v0, domain=unique(Any[v0, "abc", "hello world", "123"]))
 end
 
 function _introspect_widget_html(body::String)
-    # gather every widget in DOM order: <select> blocks + <input> tags
+    # gather widgets in DOM order: <select>, <textarea>, and <input> outside selects/textareas
     sels = collect(eachmatch(r"<select\b.*?</select>"is, body))
+    tas = collect(eachmatch(r"<textarea\b.*?</textarea>"is, body))
+    excluded = vcat(sels, tas)
     inputs = [m for m in eachmatch(r"<input\b[^>]*>"i, body)
-              if !any(s.offset <= m.offset < s.offset + ncodeunits(s.match) for s in sels)]
-    widgets = sort!(vcat(Any[sels...], Any[inputs...]); by=m -> m.offset)
-    isempty(widgets) && return nothing
-    parsed = Any[w in sels ? _introspect_select(w.match) : _introspect_input_tag(w.match) for w in widgets]
+              if !any(s.offset <= m.offset < s.offset + ncodeunits(s.match) for s in excluded)]
+
+    events = Tuple{Int,Symbol,Any}[]
+    for m in sels
+        push!(events, (m.offset, :select, m.match))
+    end
+    for m in tas
+        push!(events, (m.offset, :textarea, m.match))
+    end
+    for m in inputs
+        typ = lowercase(something(_html_attr(m.match, "type"), "text"))
+        typ in ("submit", "reset") && continue
+        push!(events, (m.offset, typ == "radio" ? :radio : :input, m.match))
+    end
+    sort!(events; by=first)
+    isempty(events) && return nothing
+
+    parsed = Any[]
+    radio_groups = Dict{String,Vector{String}}()
+    radio_selected = Dict{String,String}()
+    radio_slots = Dict{String,Int}()
+    for (_, kind, raw) in events
+        if kind === :select
+            push!(parsed, _introspect_select(raw))
+        elseif kind === :textarea
+            push!(parsed, _introspect_textarea(raw))
+        elseif kind === :radio
+            gname = something(_html_attr(raw, "name"), "__anon_radio")
+            val = _html_attr(raw, "value")
+            val === nothing && return nothing
+            if !haskey(radio_slots, gname)
+                radio_groups[gname] = String[]
+                push!(parsed, (:__radio_placeholder, gname))
+                radio_slots[gname] = length(parsed)
+            end
+            push!(radio_groups[gname], val)
+            if _has_html_attr(raw, "checked") && !haskey(radio_selected, gname)
+                radio_selected[gname] = val
+            end
+        else
+            push!(parsed, _introspect_input_tag(raw))
+        end
+    end
+    for (gname, slot) in radio_slots
+        vals = radio_groups[gname]
+        parsed[slot] = isempty(vals) ? nothing :
+            (initial=get(radio_selected, gname, vals[1]), domain=vals)
+    end
     any(isnothing, parsed) && return nothing
     length(parsed) == 1 && return parsed[1]
     # combine()-style multi-input widget: the client sends a VECTOR of child
@@ -1226,7 +1444,7 @@ function _introspect_widget_html(body::String)
     cap_per_child = max(2, fld(400, length(parsed)))
     combos = Any[initials]
     for (j, p) in enumerate(parsed)
-        vals = collect(p.domain)
+        vals = _bounded_collect(p.domain, 10_000)
         length(vals) > cap_per_child && (vals = vals[round.(Int, range(1, length(vals); length=cap_per_child))])
         for val in vals
             isequal(val, initials[j]) && continue
@@ -1238,43 +1456,54 @@ function _introspect_widget_html(body::String)
     (initial=initials, domain=combos)
 end
 
-"Parse ONE <input …> tag into (initial, domain) — same rules as Pluto's Bond.js."
+"Parse ONE <input ...> tag into (initial, domain) — same rules as Pluto's Bond.js."
 function _introspect_input_tag(tag::AbstractString)
-    attr(name) = (am = match(Regex("\\b$(name)\\s*=\\s*[\"']?([^\"'\\s>]+)", "i"), tag);
-                  am === nothing ? nothing : String(am.captures[1]))
-    typ = something(attr("type"), "text")
+    attr(name) = _html_attr(tag, name)
+    typ = lowercase(something(attr("type"), "text"))
     if typ in ("range", "number")
         pnum(x, dflt) = x === nothing ? dflt : something(tryparse(Int64, x),
                                                          something(tryparse(Float64, x), dflt))
         lo = pnum(attr("min"), typ == "range" ? 0 : nothing)
         hi = pnum(attr("max"), typ == "range" ? 100 : nothing)
-        st = pnum(attr("step"), 1)
-        (lo === nothing || hi === nothing) && return nothing
+        st_raw = attr("step")
+        st = st_raw == "any" ? 1.0 : pnum(st_raw, 1)
+        (st isa Real && st <= 0) && return nothing
+        if lo === nothing || hi === nothing
+            typ == "range" && return nothing
+            v0 = pnum(attr("value"), 0)
+            candidates = v0 isa Int64 && (lo === nothing || lo isa Int64) && (hi === nothing || hi isa Int64) ?
+                Any[v0, Int64(0), Int64(1), Int64(2), Int64(-1), Int64(10)] :
+                Any[Float64(v0), 0.0, 1.0, 1.5, -2.25]
+            dom = unique!(Any[c for c in candidates if (lo === nothing || c >= lo) && (hi === nothing || c <= hi)])
+            isempty(dom) && (dom = Any[v0])
+            return (initial=v0, domain=dom)
+        end
+        hi < lo && return nothing
         v0 = pnum(attr("value"), typ == "range" ? lo + div(hi - lo, 2) : lo)
         if lo isa Int64 && hi isa Int64 && st isa Int64 && v0 isa Int64
-            return (initial=v0, domain=collect(lo:st:hi))
+            return (initial=v0, domain=_bounded_collect(lo:st:hi, 10_000))
         else
-            return (initial=Float64(v0), domain=collect(Float64(lo):Float64(st):Float64(hi)))
+            return (initial=Float64(v0), domain=_bounded_collect(Float64(lo):Float64(st):Float64(hi), 10_000))
         end
     elseif typ == "checkbox"
-        return (initial=attr("checked") !== nothing, domain=[false, true])
+        return (initial=_has_html_attr(tag, "checked"), domain=[false, true])
     elseif typ in ("text", "search", "password", "email", "url")
         # free text: Bond.js sends .value (String). The domain is a PROBE SET —
         # native re-runs with these strings are valid ground truth, and the
         # runtime accepts arbitrary strings identically.
         v0 = something(attr("value"), "")
-        return (initial=v0, domain=Any[v0, "abc", "hello world", "123"])
+        return (initial=v0, domain=unique(Any[v0, "abc", "hello world", "123"]))
     elseif typ == "color"
         v0 = something(attr("value"), "#000000")
-        return (initial=v0, domain=Any[v0, "#ff0000", "#1a2b3c", "#ffffff"])
+        return (initial=v0, domain=unique(Any[v0, "#ff0000", "#1a2b3c", "#ffffff"]))
     elseif typ == "date"
-        # Bond.js sends valueAsDate → msgpack Date ext → Julia DateTime
+        # Bond.js sends valueAsDate -> msgpack Date ext -> Julia DateTime
         v0 = let a = attr("value")
             a === nothing ? Dates.DateTime(2026, 1, 1) :
                 something(tryparse(Dates.DateTime, a * "T00:00:00"), Dates.DateTime(2026, 1, 1))
         end
         return (initial=v0,
-                domain=Any[v0, Dates.DateTime(2024, 6, 15), Dates.DateTime(2030, 12, 31)])
+                domain=unique(Any[v0, Dates.DateTime(2024, 6, 15), Dates.DateTime(2030, 12, 31)]))
     end
     nothing   # button/file etc: not introspectable in v1
 end
@@ -1339,12 +1568,26 @@ function _inspect_custom_bond_transform(session, notebook, n::Symbol)
                 end
                 iv = try Bonds.initial_value(el) catch; missing end
                 pv = try Bonds.possible_values(el) catch; nothing end
-                # 1. Large finite collection (e.g. Slider(1:1:1000)): sample across domain.
+                # 1. Large finite collection (e.g. Slider(1:1:1000)): sample across domain without full materialization.
                 if pv !== nothing && !(pv isa Symbol) && !(nameof(typeof(pv)) in (:InfinitePossibilities, :NotGiven))
-                    vals = try collect(Any, pv) catch; Any[] end
-                    if !isempty(vals)
-                        idxs = length(vals) <= 5 ? collect(1:length(vals)) : unique(round.(Int, range(1, length(vals); length=5)))
-                        samples = Any[vals[i] for i in idxs]
+                    samples = if pv isa AbstractVector
+                        n_pv = length(pv)
+                        if n_pv == 0
+                            Any[]
+                        elseif n_pv <= 5
+                            Any[pv[i] for i in eachindex(pv)]
+                        else
+                            Any[pv[i] for i in unique(round.(Int, range(firstindex(pv), lastindex(pv); length=5)))]
+                        end
+                    else
+                        _head = Any[]
+                        for _x in pv
+                            push!(_head, _x)
+                            length(_head) >= 256 && break
+                        end
+                        length(_head) <= 5 ? _head : Any[_head[i] for i in unique(round.(Int, range(1, length(_head); length=5)))]
+                    end
+                    if !isempty(samples)
                         iv !== missing && push!(samples, iv)
                         all(_is_id, samples) && return nothing
                     end
@@ -1451,14 +1694,29 @@ function _inspect_custom_bond_transform(session, notebook, n::Symbol)
                     end
                     pv = try Bonds.possible_values(cur) catch; nothing end
                     if pv !== nothing && !(pv isa Symbol) && !(nameof(typeof(pv)) in (:InfinitePossibilities, :NotGiven))
-                        vals = collect(Any, pv)
-                        if !isempty(vals)
-                            raw_initial === nothing && (raw_initial = vals[1])
-                            if length(vals) <= 5
-                                raw_samples = vals
+                        raw_samples = if pv isa AbstractVector
+                            n_pv = length(pv)
+                            if n_pv == 0
+                                nothing
                             else
-                                idxs = unique(round.(Int, range(1, length(vals); length=5)))
-                                raw_samples = Any[vals[i] for i in idxs]
+                                raw_initial === nothing && (raw_initial = pv[firstindex(pv)])
+                                if n_pv <= 5
+                                    Any[pv[i] for i in eachindex(pv)]
+                                else
+                                    Any[pv[i] for i in unique(round.(Int, range(firstindex(pv), lastindex(pv); length=5)))]
+                                end
+                            end
+                        else
+                            vals = Any[]
+                            for _x in pv
+                                push!(vals, _x)
+                                length(vals) >= 256 && break
+                            end
+                            if isempty(vals)
+                                nothing
+                            else
+                                raw_initial === nothing && (raw_initial = vals[1])
+                                length(vals) <= 5 ? vals : Any[vals[i] for i in unique(round.(Int, range(1, length(vals); length=5)))]
                             end
                         end
                     end
@@ -1519,7 +1777,11 @@ function _build_bond_transform_preamble(
     for up in _upstream_closure(topology, bcell)
         upex = _parse_cell(up)
         upex === nothing && return nothing
-        push!(pre, upex)
+        spre, sbody = _split_preamble(upex, Set([n]))
+        append!(pre, spre)
+        for s in sbody
+            s isa Expr && push!(pre, s)
+        end
     end
 
     el_sym = Symbol("_snap_tf_el_", n)
@@ -1673,13 +1935,18 @@ function extract_groups(
             # the notebook sees transformed VALUES — tabulate the mapping)
             bond_transform = nothing
             raw_domain = bond_domain
+            pv_result = nothing
             if raw_domain === nothing
                 pv = try
                     Pluto.possible_bond_values(session, notebook, n)
                 catch
                     nothing
                 end
-                (pv isa Symbol || pv === nothing) || (raw_domain = collect(Any, pv))
+                pv_result = pv
+                if !(pv isa Symbol || pv === nothing) && !(nameof(typeof(pv)) in (:InfinitePossibilities, :NotGiven))
+                    collected = _bounded_collect(pv, 1025)
+                    length(collected) <= 1024 && (raw_domain = collected)
+                end
             end
             if raw_domain !== nothing && length(raw_domain) <= 1024
                 transformed = try
@@ -1736,6 +2003,26 @@ function extract_groups(
                     else
                         push!(reasons, "bond $(n) has non-identity transform_value ($(ct.el_type)) with infinite/large domain that cannot be compiled to Wasm")
                     end
+                end
+            end
+            # Populate bounded HTML probe domains even when initial v != missing if
+            # Pluto.possible_bond_values returned InfinitePossibilities/NotGiven (e.g.
+            # NumberField, TextField, combine) so differential_oracle still samples them.
+            if bond_domain === nothing && bake === nothing && isempty(reasons) &&
+               (pv_result isa Symbol || pv_result === nothing || nameof(typeof(pv_result)) in (:InfinitePossibilities, :NotGiven))
+                wi_probe = _widget_introspect(original_state, topology, n)
+                if wi_probe === nothing
+                    h_probe = _bond_element_html(session, notebook, n)
+                    h_probe === nothing || (wi_probe = _introspect_widget_html(h_probe))
+                end
+                if wi_probe !== nothing && !isempty(wi_probe.domain)
+                    compatible = if v isa Union{Tuple,NamedTuple} && wi_probe.initial isa AbstractVector
+                        length(wi_probe.initial) == fieldcount(typeof(v))
+                    else
+                        (wi_probe.initial isa typeof(v)) ||
+                            (wi_probe.initial isa Real && v isa Real)
+                    end
+                    compatible && (bond_domain = wi_probe.domain)
                 end
             end
             push!(transforms, bond_transform)

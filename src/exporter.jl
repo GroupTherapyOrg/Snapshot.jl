@@ -36,23 +36,29 @@ end
                           verify=true, oracle_samples=5,
                           max_wasm_size_per_group=5_000_000,
                           fallback_warnings=true,
-                          force_fallback_bonds=()) -> Union{Nothing,String}
+                          force_fallback_bonds=(),
+                          shared_fonts_path=nothing,
+                          optimize=:size,
+                          env_dir=nothing) -> Union{Nothing,String}
 
-Compile every bond group of a RUNNING notebook to wasm islands (per-cell
-granularity, Node-verified, differential-oracle checked) and write the
-`<name>.islands/` asset directory. Returns the directory basename, or
-`nothing` when no island shipped (the report + warning shim are still
-written whenever the notebook has bond groups).
+Compile every bond group of a running Pluto notebook to WasmGC islands
+(per-cell granularity, Node 24 verified, differential-oracle checked) and write
+the `<name>.islands/` asset directory. Returns the directory basename, or
+`nothing` when the notebook has no bond groups (the report and warning shim are
+still written whenever bond groups exist).
 
-Set `fallback_warnings=false` when a precompute/live slider-server backend
-will serve the non-island groups — they are interactive then, just not wasm.
-
-`force_fallback_bonds` is an advanced publication policy for controls whose
-dependent Julia workload is known to be native-only. Matching one bond forces
-its entire co-dependent group to an honest fallback without extracting that
-group's cell plans or running its compilation, optimization, or oracle. Names are
-validated against the running notebook; stale/unknown names fail the export.
-Ordinary notebooks should leave this empty and retain automatic detection.
+Options:
+- `verify`: run bundled Node 24 initial-body verification and `differential_oracle`.
+- `oracle_samples`: number of sampled bond combinations checked per group.
+- `max_wasm_size_per_group`: byte budget above which a compiled group falls back.
+- `fallback_warnings`: emit warning UI on static fallback cells (set `false` when
+  a live or precomputed slider-server backend handles fallback groups).
+- `force_fallback_bonds`: collection of `Symbol`/`String` `@bind` names forced to
+  static fallback along with their co-dependent groups.
+- `shared_fonts_path`: optional shared font JSON path across a collection of exports.
+- `optimize`: `:size` (default, `-Os`), `:Oz`, `:O2`, `:speed` (`-O3`), `:debug`
+  (unoptimized with debug/name sections preserved when supported), or `false`.
+- `env_dir`: optional active package environment path for notebook imports.
 """
 function generate_wasm_islands(
     session::Pluto.ServerSession,
@@ -66,15 +72,12 @@ function generate_wasm_islands(
     fallback_warnings::Bool=true,
     force_fallback_bonds=(),
     shared_fonts_path::Union{Nothing,AbstractString}=nothing,
-    # WasmTarget.optimize level applied to every island: false (off) |
-    # true/:size (-Os) | :speed (-O3) | :debug (-O1). Verify + oracle run on the
-    # OPTIMIZED bytes below, so we always verify exactly what we ship.
-    optimize=false,
+    optimize=:size,
     # notebooks using the Pkg.activate escape hatch (nbpkg disabled, e.g. for
-    # unregistered packages like WasmMakie) have no nbpkg env to detect —
+    # unregistered packages like WasmMakie) have no nbpkg env to detect --
     # callers pass the activated env here. With in-process workspaces the env
     # must also REMAIN active while this runs: Pluto re-evals the notebook's
-    # `using`s in each fresh workspace module the oracle's bond re-runs create
+    # `using`s in each fresh workspace module the oracle's bond re-runs create.
     env_dir::Union{Nothing,String}=nothing,
 )::Union{Nothing,String}
     connections = bound_variable_connections_graph(session, notebook)
@@ -114,7 +117,7 @@ function generate_wasm_islands(
         for c in components
     ]
 
-    # original output bodies — String for text mimes, Dict for tree+object
+    # original output bodies -- String for text mimes, Dict for tree+object, Vector{UInt8} for image/png
     initial_bodies = Dict{String,Any}()
     for (id, cr) in original_state["cell_results"]
         body = try
@@ -122,7 +125,8 @@ function generate_wasm_islands(
         catch
             nothing
         end
-        (body isa String || body isa AbstractDict) && (initial_bodies[string(id)] = body)
+        (body isa String || body isa AbstractDict || body isa AbstractVector{UInt8}) &&
+            (initial_bodies[string(id)] = body)
     end
 
     islands = CompiledIsland[]
@@ -257,8 +261,9 @@ function generate_wasm_islands(
 
     islands_dirname = without_pluto_file_extension(basename(url_path)) * ".islands"
     assets_dir = joinpath(output_dir, dirname(url_path), islands_dirname)
-    # the judgement report is written even when NO island shipped — it is the
-    # debugging/metric surface AND drives the shim's fallback-warning chrome
+    # the judgement report is written even when NO island shipped -- it is the
+    # debugging/metric surface AND drives the shim's fallback-warning chrome.
+    report = _scrub_report_value(report)
     mkpath(assets_dir)
     write(joinpath(assets_dir, "report.json"), JSON.json(report))
 
@@ -300,13 +305,27 @@ function generate_wasm_islands(
     islands_dirname
 end
 
+function _url_path_segment(s::AbstractString)::String
+    out = IOBuffer()
+    for b in codeunits(String(s))
+        if (UInt8('A') <= b <= UInt8('Z')) || (UInt8('a') <= b <= UInt8('z')) ||
+           (UInt8('0') <= b <= UInt8('9')) || b in (UInt8('-'), UInt8('_'), UInt8('.'), UInt8('~'))
+            write(out, b)
+        else
+            print(out, '%', uppercase(string(b; base=16, pad=2)))
+        end
+    end
+    String(take!(out))
+end
+
 """
 Inject the islands shim `<script>` into exported HTML (idempotent). The tag
 goes right after `<head>` so fetch interception is installed before any
 editor module executes.
 """
 function inject_islands_script(html::String, islands_dirname::String)::String
-    tag = "<script src=\"./$(islands_dirname)/shim.js\"></script>"
+    enc_dir = _url_path_segment(islands_dirname)
+    tag = "<script src=\"./$(enc_dir)/shim.js\"></script>"
     warning = _file_protocol_warning_script()
     warning_marker = "<script id=\"snapshot-file-protocol-warning\">"
     occursin(tag, html) && occursin(warning_marker, html) && return html
@@ -335,13 +354,13 @@ function _file_protocol_warning_script()
 end
 
 """
-Inline every Snapshot-generated browser asset used by an island export.
+Inline the Snapshot-generated browser assets used by an island export.
 
 The ordinary directory format remains the efficient default. This transform is
-reserved for `single_file=true`: it installs a base64 asset registry before the
-unchanged island runtime, replaces the external shim tag with that runtime, and
-removes the file-protocol warning. Presentation-only CDN resources may still be
-used, but notebook interactivity no longer performs a `file://` fetch.
+reserved for `single_file=true`: it installs an in-document JSON registry
+(`islands.json`, referenced `.wasm` modules, optional `fonts_url`, and optional
+`report.json`) with single-layer base64 only for binary `.wasm` modules, embeds
+the island runtime, and removes the file-protocol warning.
 """
 function _inline_island_assets(
     html::String,
@@ -354,29 +373,48 @@ function _inline_island_assets(
     isfile(manifest_path) || error("Snapshot island manifest is missing")
     isfile(shim_path) || error("Snapshot island runtime is missing")
 
-    files = Dict{String,String}()
-    for filename in readdir(assets_dir)
-        path = joinpath(assets_dir, filename)
-        isfile(path) || continue
-        filename == "shim.js" && continue
-        files[filename] = base64encode(read(path))
+    manifest = JSON.parsefile(manifest_path)
+    files = Dict{String,Any}()
+
+    # Whitelist ONLY referenced wasm modules (and any linked_modules) instead
+    # of sweeping orphan files or coverage.json into single-file output.
+    for g in get(manifest, "groups", Any[])
+        wname = get(g, "wasm", nothing)
+        if wname isa AbstractString && !isempty(wname)
+            wpath = normpath(joinpath(assets_dir, wname))
+            isfile(wpath) || error("Snapshot island module is missing: $wname")
+            files[_portable_asset_key(wname)] = base64encode(read(wpath))
+        end
+        target = get(g, "target", nothing)
+        if target isa AbstractDict
+            for lm in get(target, "linked_modules", Any[])
+                lname = get(lm, "file", nothing)
+                if lname isa AbstractString && !isempty(lname)
+                    lpath = normpath(joinpath(assets_dir, lname))
+                    isfile(lpath) && (files[_portable_asset_key(lname)] = base64encode(read(lpath)))
+                end
+            end
+        end
     end
 
-    # A collection export may deduplicate WasmMakie's font atlas outside the
-    # notebook's islands directory. Preserve that exact manifest-relative key
-    # inside the portable registry as well.
-    manifest = JSON.parsefile(manifest_path)
+    # A collection or single-notebook export may deduplicate WasmMakie's font atlas.
+    # Embed JSON payloads directly in the <script type="application/json"> registry
+    # (0% base64 overhead instead of +33% / +78%).
     fonts_url = get(manifest, "fonts_url", nothing)
     if fonts_url isa AbstractString && !isempty(fonts_url)
         fonts_path = normpath(joinpath(assets_dir, fonts_url))
         isfile(fonts_path) || error("Snapshot shared font asset is missing: $fonts_url")
         normalized_fonts_url = _portable_asset_key(fonts_url)
         manifest["fonts_url"] = normalized_fonts_url
-        files[normalized_fonts_url] = base64encode(read(fonts_path))
+        files[normalized_fonts_url] = JSON.parsefile(fonts_path)
     end
-    # The embedded manifest must use the same platform-independent keys as the
-    # registry. This matters when relpath emitted Windows backslashes.
-    files["islands.json"] = base64encode(JSON.json(manifest))
+
+    report_path = joinpath(assets_dir, "report.json")
+    if isfile(report_path)
+        files["report.json"] = JSON.parsefile(report_path)
+    end
+
+    files["islands.json"] = manifest
 
     bootstrap = _embedded_assets_bootstrap(files)
     shim = read(shim_path, String)
@@ -385,7 +423,10 @@ function _inline_island_assets(
     inline_tag = string(bootstrap,
         "<script data-therapy-rerun=\"blocking\">", shim, "</script>")
 
+    enc_dir = _url_path_segment(islands_dirname)
     candidates = (
+        "<script data-therapy-rerun=\"blocking\" src=\"$enc_dir/shim.js\"></script>",
+        "<script src=\"./$enc_dir/shim.js\"></script>",
         "<script data-therapy-rerun=\"blocking\" src=\"$islands_dirname/shim.js\"></script>",
         "<script src=\"./$islands_dirname/shim.js\"></script>",
     )
@@ -404,17 +445,12 @@ end
 _portable_asset_key(path::AbstractString) = replace(String(path), '\\' => '/')
 
 function _embedded_assets_bootstrap(files::AbstractDict)
-    # Encode the complete JSON registry rather than interpolating caller-derived
-    # filenames into an executable script. Base64's alphabet cannot terminate
-    # the script element, and TextDecoder preserves non-ASCII paths.
-    payload = base64encode(JSON.json(files))
-    string(
-        "<script id=\"snapshot-embedded-assets\">",
-        "(()=>{const b=atob(\"", payload,
-        "\"),u=Uint8Array.from(b,c=>c.charCodeAt(0));",
-        "window.__snapshotEmbeddedAssets=Object.freeze({files:Object.freeze(",
-        "JSON.parse(new TextDecoder().decode(u)))});})();</script>",
-    )
+    # Emit a pure JSON <script type="application/json"> block instead of executable
+    # JS + outer base64. Escaping `<` as `\u003c` guarantees hostile keys or payloads
+    # cannot prematurely close the script element while preserving exact JSON text.
+    raw_json = replace(JSON.json(files), "<" => "\\u003c")
+    string("<script type=\"application/json\" id=\"snapshot-embedded-assets\">",
+           raw_json, "</script>")
 end
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -423,27 +459,40 @@ end
 # ─────────────────────────────────────────────────────────────────────────────
 
 """
-    export_notebook(notebook_path; output_dir=dirname(notebook_path),
+    export_notebook(notebook_path; output_dir=dirname(abspath(notebook_path)),
                     islands=true, verify=true, oracle_samples=5,
+                    max_wasm_size_per_group=5_000_000,
+                    force_fallback_bonds=(), optimize=:size,
                     baked_state=true, baked_notebookfile=true,
                     disable_ui=true, pluto_cdn_root=nothing,
-                    session=nothing, therapy=true, fragment=false,
-                    single_file=false,
-                    fragment_dependencies=:inline) -> output html path
+                    session=nothing, env_dir=nothing, shared_fonts_path=nothing,
+                    therapy=true, theme_picker=true, fragment=false,
+                    fragment_dependencies=:inline, assets_base="",
+                    single_file=false, cache_dir=..., use_cache=true) -> output html path
 
 Run a Pluto notebook and write a static HTML export where every compilable
-`@bind` group is interactive via WasmTarget-compiled wasm islands — no Julia
-server, no precomputed request files. Cells whose bond group could not
-compile keep their original content and are decorated with a Pluto-style
-warning explaining why.
+`@bind` group is interactive via WasmTarget-compiled wasm islands with no Julia
+server and no precomputed request files. Cells whose bond group cannot compile
+keep their original content and are decorated with a Pluto-style warning
+explaining why.
 
-The default `therapy=true` writes lean HTML rendered at export time with a small
-island runtime. Pass `therapy=false` for the legacy full-Pluto static export.
-`baked_state`, `baked_notebookfile`, `disable_ui`, and `pluto_cdn_root` apply
-only to that classic mode; `theme_picker`, `fragment`,
-`fragment_dependencies`, and `assets_base` apply only to Therapy output.
-Pass `single_file=true` to embed the generated island runtime, manifest, and
-WASM modules into the returned HTML so it can be opened directly from disk.
+Options:
+- `islands`: compile reactive `@bind` groups to WasmGC islands (default `true`).
+- `verify`: verify initial outputs under bundled Node 24 and run `differential_oracle`.
+- `oracle_samples`: sampled bond combinations tested per group (default `5`).
+- `max_wasm_size_per_group`: per-module Wasm size cap before falling back (default `5_000_000`).
+- `force_fallback_bonds`: collection of `@bind` names forced to static fallback.
+- `optimize`: `:size` (default, `-Os`), `:Oz`, `:O2`, `:speed` (`-O3`), `:debug`
+  (unoptimized preserving debug/name sections when supported), or `false`.
+- `therapy`: emit a lean Therapy component by default (`true`), or pass `false`
+  for the legacy full-Pluto export (where `baked_state`, `baked_notebookfile`,
+  `disable_ui`, and `pluto_cdn_root` apply).
+- `theme_picker`: include the floating DaisyUI theme selector on standalone pages.
+- `fragment` / `fragment_dependencies` / `assets_base`: write `<name>.fragment.html`
+  with `@scope`-isolated CSS (`:inline` dependencies or `:host` for shared layouts).
+- `single_file`: embed referenced island assets in one portable HTML file.
+- `shared_fonts_path`: optional shared WasmMakie font atlas path across exports.
+- `cache_dir` / `use_cache`: content-addressed export cache settings (or `SNAPSHOT_CACHE=0`).
 """
 function export_notebook(
     notebook_path::AbstractString;
@@ -453,8 +502,7 @@ function export_notebook(
     oracle_samples::Integer=5,
     max_wasm_size_per_group::Integer=5_000_000,
     force_fallback_bonds=(),
-    # WasmTarget.optimize level for every island: false | true/:size | :speed | :debug
-    optimize=false,
+    optimize=:size,
     baked_state::Bool=true,
     baked_notebookfile::Bool=true,
     disable_ui::Bool=true,
@@ -507,7 +555,7 @@ function export_notebook(
             baked_state, baked_notebookfile, disable_ui, pluto_cdn_root,
             shared_fonts_path,
         )
-        restored = restore_cached_export(cache_dir, cache_key, output_dir, name)
+        restored = restore_cached_export(cache_dir, cache_key, output_dir, name; shared_fonts_path)
         if restored !== nothing
             @info "🏝️ notebook export cache hit" notebook = basename(notebook_path) key = cache_key[1:12]
             return restored
@@ -556,7 +604,8 @@ function export_notebook(
     if therapy
         # lean Therapy-style export: SSR the cells + drive the wasm islands from
         # plain HTML inputs (no Pluto frontend, no 2.6 MB baked statefile).
-        html = generate_therapy_html(notebook, output_dir, name, islands_dirname; theme_picker)
+        html = generate_therapy_html(notebook, output_dir, name, islands_dirname;
+            theme_picker, shared_fonts_path=(single_file ? nothing : shared_fonts_path))
         remove_embedded_assets = single_file && islands_dirname !== nothing
         if remove_embedded_assets
             html = _inline_island_assets(html, output_dir, islands_dirname)
@@ -573,10 +622,11 @@ function export_notebook(
         if fragment
             frag_path = joinpath(output_dir, name * ".fragment.html")
             write(frag_path, generate_therapy_html(notebook, output_dir, name, islands_dirname;
-                theme_picker=false, fragment=true, fragment_dependencies, assets_base))
+                theme_picker=false, fragment=true, fragment_dependencies, assets_base,
+                shared_fonts_path))
         end
         if cache_key !== nothing && cache_dir !== nothing
-            store_cached_export(cache_dir, cache_key, output_dir, name)
+            store_cached_export(cache_dir, cache_key, output_dir, name; shared_fonts_path)
         end
         return export_html_path
     end
@@ -615,7 +665,7 @@ function export_notebook(
     islands_dirname !== nothing && (html = inject_islands_script(html, islands_dirname))
     write(export_html_path, html)
     if cache_key !== nothing && cache_dir !== nothing
-        store_cached_export(cache_dir, cache_key, output_dir, name)
+        store_cached_export(cache_dir, cache_key, output_dir, name; shared_fonts_path)
     end
     export_html_path
 end
@@ -633,7 +683,8 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
                                theme_picker::Bool=true,
                                fragment::Bool=false,
                                fragment_dependencies::Symbol=:inline,
-                               assets_base::AbstractString="")
+                               assets_base::AbstractString="",
+                               shared_fonts_path::Union{Nothing,AbstractString}=nothing)
     fragment_dependencies in (:inline, :host) || throw(ArgumentError(
         "fragment_dependencies must be :inline or :host, got $(repr(fragment_dependencies))"))
     # which cells are reactive island cells? (their output is regenerated by wasm)
@@ -720,7 +771,7 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
     function _published_objects_js(cell)
         pub = hasproperty(cell, :published_objects) ? cell.published_objects : nothing
         if !(pub isa AbstractDict) || isempty(pub)
-            return "const getPublishedObject=function(){return undefined;};"
+            return "const getPublishedObject=window.__snapNoopPub;"
         end
         entries = Dict{String, Any}()
         for (k, v) in pub
@@ -732,67 +783,30 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
                 entries[ks] = Dict{String, Any}("v" => v)
             end
         end
-        isempty(entries) && return "const getPublishedObject=function(){return undefined;};"
+        isempty(entries) && return "const getPublishedObject=window.__snapNoopPub;"
         raw_json = replace(JSON.json(entries), "</" => "<\\/")
         return string(
             "const __pub=", raw_json, ";",
-            "const getPublishedObject=function(id){var e=__pub[id];if(!e)return undefined;",
-            "if(e.__b64){var b=atob(e.__b64),u=new Uint8Array(b.length);",
-            "for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}return e.v;};",
+            "const getPublishedObject=function(id){return window.__snapGetPub(__pub,id);};",
         )
     end
 
+    has_wrapped_scripts = Ref(false)
     function _wrap_cell_scripts(html_str::AbstractString, pub_js::AbstractString)
         return replace(html_str, r"<script([^>]*)>(.*?)</script>"s => function (whole)
             m = match(r"<script([^>]*)>(.*?)</script>"s, whole)
             attrs, inner = m.captures
-            # External resources keep their original tag. Only Pluto's inline
-            # output programs need the isolated execution scope below.
             occursin(r"\bsrc\s*="i, attrs) && return whole
-            # PlutoUI.WideCell injects an editor-only ResizeObserver script querying
-            # <pluto-cell> / <pluto-editor> inside .pui-big-wrapper. Snapshot cells already fill the column; skip it.
             (occursin("closest(\"pluto-cell\")", inner) && occursin("closest(\"pluto-editor\")", inner) && !occursin("plutoui-toc", inner)) && return ""
-            # capture currentScript DURING parse (valid only then), but DEFER the body to
-            # DOMContentLoaded — at parse time the script's following siblings (e.g. the
-            # Slider's <output>) aren't in the DOM yet, so currentScript.nextElementSibling
-            # would be null. Strict mode keeps `this === undefined` inside `__run()` (matching
-            # Pluto's runner on first execution, which widgets like PlutoImageCoordinatePicker
-            # rely on via `this ?? html\`...\``).
+            has_wrapped_scripts[] = true
             string("<script data-therapy-rerun", attrs, ">(function(){\"use strict\";",
                 "const currentScript=document.currentScript;",
                 "let __invalidate;const invalidation=new Promise(function(resolve){__invalidate=resolve;});",
                 "window.addEventListener('therapy:router:before-swap',function(){__invalidate();},{once:true});",
                 pub_js,
-                # Observable's `html` helper is available inside Pluto's runner,
-                # but not in a lean static page. Trim surrounding whitespace-only
-                # text nodes (matching Observable htl.html) and support DOM Node
-                # interpolation so widgets like Scrubbable and PlutoImageCoordinatePicker
-                # receive their root Element rather than a DocumentFragment.
-                "const html=function(strings,...values){const t=document.createElement('template');",
-                "const slots=[];let out='';",
-                "for(let i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){const v=values[i];",
-                "if(v instanceof Node){const k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot=\"'+k+'\"></span>';}",
-                "else if(v!=null){out+=String(v);}}}",
-                "t.innerHTML=out;",
-                "for(let i=0;i<slots.length;i++){const ph=t.content.querySelector('[data-snap-slot=\"'+slots[i][0]+'\"]');if(ph)ph.replaceWith(slots[i][1]);}",
-                "const nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});",
-                "return nodes.length===1?nodes[0]:t.content;};",
-                # PlutoUI.combine/confirm use Observable's Generators.input helper.
-                # Supply the small input-iterator contract they need in a static page.
-                "const Generators=window.Generators||(window.Generators={input:function(el){",
-                "let first=true,waiter=null;",
-                "const read=function(){if(el.type==='checkbox')return el.checked;",
-                "if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};",
-                "el.addEventListener('input',function(){if(waiter){const w=waiter;waiter=null;w(read());}});",
-                "return{next:function(){return{value:first?(first=false,Promise.resolve(read())):",
-                "new Promise(function(r){waiter=r;})};}};}});",
-                # Some Pluto widgets use top-level `await` and return their DOM node.
-                # An async wrapper admits both; mount a returned Node where Pluto's
-                # frontend would have mounted the script result.
+                "const html=window.__snapHtml,Generators=window.__snapGenerators;",
                 "const __run=async function(){\n", inner, "\n};",
-                "const __mount=function(v){if(v instanceof Node&&currentScript.isConnected)currentScript.replaceWith(v);};",
-                "const __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};",
-                "document.readyState===\"loading\"?document.addEventListener(\"DOMContentLoaded\",__go):__go();",
+                "window.__snapMountRun(currentScript,__run);",
                 "})();</script>")
         end)
     end
@@ -931,6 +945,114 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
         println(cells_io, "</div>")
     end
     cells_html = String(take!(cells_io))
+    # When a shared_fonts_path sidecar is configured (non-single-file multi-notebook export),
+    # hoist even a single static WasmMakie `canvas2d_load_fonts([...])` payload (> 4 KB) out of
+    # the HTML/fragment into the shared JSON sidecar so static figures don't duplicate 1.9 MB inline.
+    if shared_fonts_path !== nothing
+        static_font_pat = r"canvas2d_load_fonts\((\[\{\"family\":.*?\])\)"s
+        first_payload = nothing
+        for m in eachmatch(static_font_pat, cells_html)
+            p = String(m.captures[1])
+            if length(p) >= 4096
+                first_payload = p
+                break
+            end
+        end
+        if first_payload !== nothing
+            existing_ok = isfile(shared_fonts_path) && length(try read(shared_fonts_path, String) catch; "" end) >= 4096
+            if !existing_ok
+                mkpath(dirname(shared_fonts_path))
+                write(shared_fonts_path, first_payload)
+            end
+            shared_rel = replace(relpath(shared_fonts_path, output_dir), "\\" => "/")
+            shared_url = (fragment && !isempty(assets_base)) ?
+                string(rstrip(assets_base, '/'), "/", shared_rel) : shared_rel
+            cells_html = replace(cells_html,
+                static_font_pat => function (whole)
+                    m = match(static_font_pat, whole)
+                    (m !== nothing && length(m.captures[1]) >= 4096) ?
+                        "window.__snapLoadSharedFonts(canvas2d_load_fonts)" : whole
+                end)
+            cells_html = string(
+                "<script data-therapy-rerun=\"blocking\">(function(){var u=", JSON.json(shared_url),
+                ";window.__snapSharedFontsP=window.__snapSharedFontsP||fetch(u).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];});window.__snapLoadSharedFonts=function(fn){return window.__snapSharedFontsP.then(function(f){return fn(f);});};})();</script>\n",
+                cells_html,
+            )
+        end
+    end
+    # Hoist repeated static WasmMakie embedded font-face payloads (> 4 KB) across static cells.
+    font_payloads = Dict{String,String}()
+    font_counts = Dict{String,Int}()
+    for pat in (
+        r"const __faces\s*=\s*(\[\{\"family\":.*?\]);"s,
+        r"canvas2d_load_fonts\((\[\{\"family\":.*?\])\)"s,
+    )
+        for m in eachmatch(pat, cells_html)
+            payload = String(m.captures[1])
+            length(payload) >= 4096 || continue
+            font_counts[payload] = get(font_counts, payload, 0) + 1
+        end
+    end
+    hoisted_fonts_js = IOBuffer()
+    font_idx = 0
+    for (payload, cnt) in font_counts
+        cnt >= 2 || continue
+        key = "f$(font_idx)"
+        font_idx += 1
+        font_payloads[payload] = key
+        print(hoisted_fonts_js, "window.__snapWasmMakieFaces[", repr(key), "]=", payload, ";")
+    end
+    if !isempty(font_payloads)
+        cells_html = replace(cells_html,
+            r"const __faces\s*=\s*(\[\{\"family\":.*?\]);"s => function (whole)
+                m = match(r"const __faces\s*=\s*(\[\{\"family\":.*?\]);"s, whole)
+                p = m === nothing ? nothing : get(font_payloads, String(m.captures[1]), nothing)
+                p === nothing ? whole : string("const __faces = (window.__snapWasmMakieFaces&&window.__snapWasmMakieFaces[", repr(p), "])||[];")
+            end)
+        cells_html = replace(cells_html,
+            r"canvas2d_load_fonts\((\[\{\"family\":.*?\])\)"s => function (whole)
+                m = match(r"canvas2d_load_fonts\((\[\{\"family\":.*?\])\)"s, whole)
+                p = m === nothing ? nothing : get(font_payloads, String(m.captures[1]), nothing)
+                p === nothing ? whole : string("canvas2d_load_fonts((window.__snapWasmMakieFaces&&window.__snapWasmMakieFaces[", repr(p), "])||[])")
+            end)
+        cells_html = string(
+            "<script data-therapy-rerun=\"blocking\">window.__snapWasmMakieFaces=window.__snapWasmMakieFaces||{};",
+            String(take!(hoisted_fonts_js)), "</script>\n", cells_html,
+        )
+    end
+    if has_wrapped_scripts[]
+        cell_rt = raw"""<script data-therapy-rerun="blocking">
+(function(){
+  if(window.__snapMountRun)return;
+  window.__snapNoopPub=function(){return undefined;};
+  window.__snapGetPub=function(pub,id){var e=pub&&pub[id];if(!e)return undefined;if(e.__b64){var b=atob(e.__b64),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}return e.v;};
+  window.__snapHtml=function(strings){
+    var values=Array.prototype.slice.call(arguments,1);
+    var t=document.createElement('template');
+    var slots=[],out='';
+    for(var i=0;i<strings.length;i++){out+=strings[i];if(i<values.length){var v=values[i];if(v instanceof Node){var k='__snap_slot_'+slots.length;slots.push([k,v]);out+='<span data-snap-slot="'+k+'"></span>';}else if(v!=null){out+=String(v);}}}
+    t.innerHTML=out;
+    for(var j=0;j<slots.length;j++){var ph=t.content.querySelector('[data-snap-slot="'+slots[j][0]+'"]');if(ph)ph.replaceWith(slots[j][1]);}
+    var nodes=Array.from(t.content.childNodes).filter(function(n){return !(n.nodeType===3&&!n.textContent.trim());});
+    return nodes.length===1?nodes[0]:t.content;
+  };
+  const Generators=window.Generators||(window.Generators={input:function(el){
+    var first=true,waiter=null;
+    var read=function(){if(el.type==='checkbox')return el.checked;if(el.type==='range'||el.type==='number')return Number(el.value);return el.value;};
+    el.addEventListener('input',function(){if(waiter){var w=waiter;waiter=null;w(read());}});
+    return{next:function(){return{value:first?(first=false,Promise.resolve(read())):new Promise(function(r){waiter=r;})};}};
+  }});
+  window.__snapGenerators=Generators;
+  window.__snapMountRun=function(currentScript,__run){
+    var __mount=function(v){if(v instanceof Node&&currentScript&&currentScript.isConnected)currentScript.replaceWith(v);};
+    var __go=function(){Promise.resolve(__run.call(undefined)).then(__mount).catch(function(e){console.error(e);});};
+    document.readyState==="loading"?document.addEventListener("DOMContentLoaded",__go):__go();
+  };
+})();
+</script>
+"""
+        cells_html = cell_rt * cells_html
+    end
     # ─── Table of Contents — a ~1-1 port of PlutoUI.TableOfContents(aside=true) ───
     # Same DOM (`nav.plutoui-toc.aside.indent` > header[toggle×2 + title] + section),
     # same CSS (auto-derived into pluto-base.css → PLUTO_OUTPUT_CSS, re-themed to
@@ -1260,9 +1382,10 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
 })();
 </script>
 """)) : (_ -> "")
-    shim_tag = islands_dirname === nothing ? "" : string(
+    enc_islands_dirname = islands_dirname === nothing ? nothing : _url_path_segment(islands_dirname)
+    shim_tag = enc_islands_dirname === nothing ? "" : string(
         _file_protocol_warning_script(),
-        "<script data-therapy-rerun=\"blocking\" src=\"", islands_dirname, "/shim.js\"></script>",
+        "<script data-therapy-rerun=\"blocking\" src=\"", enc_islands_dirname, "/shim.js\"></script>",
     )
     wiring = raw"""
 <script data-therapy-rerun>
@@ -1274,6 +1397,13 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
     lifecycle.abort();
     if (waitTimer !== null) clearTimeout(waitTimer);
   }, { once: true, signal: lifecycle.signal });
+  function findHolder(b) {
+    let el = b.firstElementChild;
+    while (el && (el.tagName === "STYLE" || el.tagName === "SCRIPT" || el.tagName === "LINK")) {
+      el = el.nextElementSibling;
+    }
+    return el;
+  }
   function collectBonds() {
     const vals = {};
     root.querySelectorAll("bond[def]").forEach(function (b) {
@@ -1281,81 +1411,115 @@ function generate_therapy_html(notebook, output_dir::AbstractString, name::Abstr
       const valueInputs = inputs.filter(function (inp) {
         return inp.type !== "submit" && inp.type !== "reset";
       });
-      const holder = b.firstElementChild;
+      const holder = findHolder(b);
       if (!inputs.length) {
         if (holder && holder.value !== undefined) vals[b.getAttribute("def")] = ArrayBuffer.isView(holder.value) ? Array.from(holder.value) : holder.value;
         return;
       }
       function inputValue(inp) {
-      const t = inp.type;
-      // Match the shim's value_tree contract per input type: numbers as Number,
-      // checkbox as Boolean, and date/time inputs as the {__pluto_date_ms: epochMs}
-      // marker the shim decodes into a Julia DateTime (the staterequest path sends
-      // valueAsDate → msgpack Date ext → the same marker). Passing the raw string
-      // here would make value_tree treat the DateTime struct's value as undefined.
-      if (t === "range" || t === "number") return Number(inp.value);
-      else if (t === "button") {
-        // Pluto's Button displays a label on the <input>, but stores its
-        // integer click count on the wrapper element that dispatches `input`.
-        const holder = b.firstElementChild;
-        return holder && holder.value !== undefined ? holder.value : 0;
+        const t = inp.type;
+        // Match the shim's value_tree contract per input type: numbers as Number,
+        // empty/NaN numeric fields as undefined (deferring to group initial),
+        // checkbox as Boolean, and date/time inputs as {__pluto_date_ms: epochMs}.
+        if (t === "range" || t === "number") {
+          if (inp.value === "") return undefined;
+          const n = Number(inp.value);
+          return Number.isNaN(n) ? undefined : n;
+        }
+        else if (t === "button") {
+          const bh = findHolder(b);
+          return bh && bh.value !== undefined ? bh.value : 0;
+        }
+        else if (t === "checkbox") return inp.checked;
+        else if (t === "date" || t === "datetime-local" || t === "month" || t === "week" || t === "time")
+          return Number.isNaN(inp.valueAsNumber) ? undefined : { __pluto_date_ms: inp.valueAsNumber };
+        else if (inp instanceof HTMLSelectElement && inp.multiple)
+          return Array.from(inp.selectedOptions, function (o) { return o.value; });
+        return inp.value;
       }
-      else if (t === "checkbox") return inp.checked;
-      else if (t === "date" || t === "datetime-local" || t === "month" || t === "week" || t === "time")
-        return Number.isNaN(inp.valueAsNumber) ? undefined : { __pluto_date_ms: inp.valueAsNumber };
-      else if (inp instanceof HTMLSelectElement && inp.multiple)
-        return Array.from(inp.selectedOptions, function (o) { return o.value; });
-      return inp.value;
+      function collapseRadios(list) {
+        const fields = [];
+        const radioByName = new Map();
+        for (let i = 0; i < list.length; i++) {
+          const inp = list[i];
+          if (inp.type === "radio") {
+            const gname = inp.name || "__anon_radio";
+            let grp = radioByName.get(gname);
+            if (!grp) {
+              grp = { isRadioGroup: true, inputs: [] };
+              radioByName.set(gname, grp);
+              fields.push(grp);
+            }
+            grp.inputs.push(inp);
+          } else {
+            fields.push({ isRadioGroup: false, input: inp });
+          }
+        }
+        return fields;
       }
-      // Wrapper widgets such as PlutoUI.confirm expose their logical value on
-      // the wrapper.  Their descendant submit button is UI chrome, not a second
-      // field; flattening both controls produced [1, ""] and eventually tried
-      // to decode "1," as a Julia integer.  Prefer the wrapper contract whenever
-      // it exists.  Otherwise PlutoUI.combine is represented by its ordered
-      // child inputs and the bridge maps that array to the struct fields.
-      const holderIsInput = holder && holder.matches("input,select,textarea");
-      const allRadio = valueInputs.length > 0 && valueInputs.every(function (inp) { return inp.type === "radio"; });
-      let radioVal = undefined;
-      if (allRadio) {
-        const checked = valueInputs.find(function (inp) { return inp.checked; });
-        radioVal = checked ? checked.value : valueInputs[0].value;
+      function fieldValue(f) {
+        if (f.isRadioGroup) {
+          const checked = f.inputs.find(function (inp) { return inp.checked; });
+          return checked ? checked.value : f.inputs[0].value;
+        }
+        return inputValue(f.input);
       }
+      const holderIsInput = holder && holder.matches("input,select,textarea,button");
       const holderVal = holder && !holderIsInput && holder.value !== undefined
         ? (ArrayBuffer.isView(holder.value) ? Array.from(holder.value) : holder.value)
         : undefined;
-      vals[b.getAttribute("def")] = holderVal !== undefined
-        ? holderVal
-        : (allRadio ? radioVal : (valueInputs.length === 1 ? inputValue(valueInputs[0]) : valueInputs.map(inputValue)));
+      if (holderVal !== undefined) {
+        vals[b.getAttribute("def")] = holderVal;
+      } else {
+        const fields = collapseRadios(valueInputs);
+        vals[b.getAttribute("def")] = fields.length === 1 ? fieldValue(fields[0]) : fields.map(fieldValue);
+      }
     });
     return vals;
   }
   function activeRenderAll() {
     return (root !== document && root.__pi_renderAll) || window.__pi_renderAll;
   }
-  async function rerender() {
+  async function rerender(dirtyBond) {
     if (lifecycle.signal.aborted || !root.isConnected) return;
     var fn = activeRenderAll();
-    if (fn) { try { await fn(collectBonds()); } catch (e) { console.warn(e); } }
+    if (fn) { try { await fn(collectBonds(), dirtyBond || null); } catch (e) { console.warn(e); } }
+  }
+  let pendingBond = null;
+  let microtaskQueued = false;
+  function scheduleRerender(bond) {
+    const def = bond ? bond.getAttribute("def") : null;
+    if (def) pendingBond = def;
+    if (microtaskQueued) return;
+    microtaskQueued = true;
+    queueMicrotask(function () {
+      const dirty = pendingBond;
+      pendingBond = null;
+      microtaskQueued = false;
+      rerender(dirty);
+    });
   }
   document.addEventListener("input", function (e) {
     var bond = e.target.closest && e.target.closest("bond[def]");
-    if (bond && root.contains(bond)) rerender();
+    if (bond && root.contains(bond)) scheduleRerender(bond);
   }, { capture: true, signal: lifecycle.signal });
   document.addEventListener("change", function (e) {
     var bond = e.target.closest && e.target.closest("bond[def]");
-    if (bond && root.contains(bond)) rerender();
+    if (bond && root.contains(bond)) scheduleRerender(bond);
   }, { capture: true, signal: lifecycle.signal });
   // Pluto's Button dispatches a non-bubbling `input` event on its wrapper and
-  // stops the click at the button. Capture the click, then rerender after the
-  // widget's target-phase handler increments the wrapper's numeric value.
+  // stops click propagation at the button. Capture the click on <button> or
+  // <input type="button"> and schedule via queueMicrotask after widget handlers run.
   document.addEventListener("click", function (e) {
-    var button = e.target.closest && e.target.closest('bond[def] input[type="button"]');
-    if (button && root.contains(button))
-      setTimeout(rerender, 0);
+    var btn = e.target.closest && e.target.closest('bond[def] input[type="button"], bond[def] button');
+    if (btn && btn.type !== "submit" && btn.type !== "reset") {
+      var bond = btn.closest("bond[def]");
+      if (bond && root.contains(bond)) scheduleRerender(bond);
+    }
   }, { capture: true, signal: lifecycle.signal });
   (function wait() {
     if (lifecycle.signal.aborted || !root.isConnected) return;
-    activeRenderAll() ? rerender() : (waitTimer = setTimeout(wait, 50));
+    activeRenderAll() ? rerender(null) : (waitTimer = setTimeout(wait, 50));
   })();
 })();
 </script>
@@ -1704,10 +1868,9 @@ pre,table,bond,.markdown,img{max-width:100%}
   }
 }
 /* Dark-mode filter for PlutoUI's black SVG toggle icon */
-:scope[data-theme="fun-dark"] .plutoui-toc .toc-toggle::before,
-:scope[data-theme="classic-dark"] .plutoui-toc .toc-toggle::before{filter:invert(1) opacity(.78)}
+:scope:is([data-theme="fun-dark"],[data-theme="classic-dark"],[data-theme="dark"],[data-theme="synthwave"],[data-theme="halloween"],[data-theme="forest"],[data-theme="aqua"],[data-theme="black"],[data-theme="luxury"],[data-theme="dracula"],[data-theme="business"],[data-theme="night"],[data-theme="coffee"],[data-theme="dim"],[data-theme="sunset"],[data-theme="abyss"]) .plutoui-toc .toc-toggle::before{filter:invert(1) opacity(.78)}
 .pl-plain{
-  font-family:var(--pl-mono);
+  font-family:var(--julia-mono-font-stack,ui-monospace,Menlo,monospace);
   font-size:.82rem;
   line-height:1.45;
   overflow-x:auto;
@@ -1717,13 +1880,11 @@ pre,table,bond,.markdown,img{max-width:100%}
   background:color-mix(in oklab,var(--color-base-200) 75%,transparent)
 }
 """
-    # Pluto's OWN output CSS (editor.css pluto-output rules + treeview.css) and
-    # PlutoUI's TableOfContents CSS, copied VERBATIM and re-themed only by the
-    # variable map at the top of the file → output.body renders exactly as Pluto
-    # does, in whatever DaisyUI theme is active (Worker can swap it). The custom
-    # classic-light/classic-dark token blocks ship inline (CDN themes.css only
-    # has the built-ins).
-    pluto_css = string(CLASSIC_THEMES_CSS, "\n", PLUTO_OUTPUT_CSS)
+    _dark_themes = "[data-theme=\"fun-dark\"],[data-theme=\"classic-dark\"],[data-theme=\"dark\"],[data-theme=\"synthwave\"],[data-theme=\"halloween\"],[data-theme=\"forest\"],[data-theme=\"aqua\"],[data-theme=\"black\"],[data-theme=\"luxury\"],[data-theme=\"dracula\"],[data-theme=\"business\"],[data-theme=\"night\"],[data-theme=\"coffee\"],[data-theme=\"dim\"],[data-theme=\"sunset\"],[data-theme=\"abyss\"]"
+    _strip_css_comments(css::AbstractString) = replace(String(css), r"/\*.*?\*/"s => "")
+    pluto_css = _strip_css_comments(PLUTO_OUTPUT_CSS)
+    classic_themes_min = _strip_css_comments(CLASSIC_THEMES_CSS)
+    dui_css_clean = _strip_css_comments(dui_css)
     # Pluto trees are click-to-expand/collapse — wire the same toggle on the caret.
     tree_js = raw"""
 <script data-therapy-rerun>
@@ -1809,7 +1970,7 @@ function __piSetTheme(t){document.documentElement.setAttribute('data-theme',t);t
         # pinned contract in either mode for tooling and diagnostics.
         # assets_base makes the shim src absolute & base-aware (a placeholder the
         # host rewrites per base_path).
-        scoped = string(dui_css, "\n", pluto_css)
+        scoped = string(dui_css_clean, "\n", pluto_css)
         # Rewrite document-root selectors into the component scope. Do the
         # combined selector first, then individual selector tokens. These patterns
         # are intentionally selector-shaped (look ahead to `{`/attributes), so
@@ -1822,22 +1983,23 @@ function __piSetTheme(t){document.documentElement.setAttribute('data-theme',t);t
         scoped = string(scoped, "\n:scope{background:transparent;max-width:none;padding:0;margin:0}")
         frag_css = string("@scope (.snap-notebook) {\n", scoped, "\n}")
         # Custom Snapshot themes live in CLASSIC_THEMES_CSS rather than DaisyUI's
-        # CDN sheet. `@scope` intentionally cannot select the host <html>, so
-        # rewrite only those token blocks into narrow, unscoped host→fragment
-        # selectors. Variables then inherit into the scoped notebook without
-        # JavaScript observers, lifecycle cleanup, or a theme-switch flash.
-        frag_theme_css = replace(CLASSIC_THEMES_CSS,
+        # CDN sheet. Emit unscoped host->fragment theme blocks AND dark-mode ToC
+        # toggle inversion selectors once outside `@scope` (no duplicate inside @scope).
+        frag_theme_css = replace(classic_themes_min,
             r":root\[data-theme=\"([^\"]+)\"\],\s*\[data-theme=\"\1\"\]" =>
                 s":root[data-theme=\"\1\"] .snap-notebook,\n.snap-notebook[data-theme=\"\1\"]")
+        frag_theme_css = string(frag_theme_css, "\n",
+            ":root:is(", _dark_themes, ") .snap-notebook .plutoui-toc .toc-toggle::before,",
+            ".snap-notebook:is(", _dark_themes, ") .plutoui-toc .toc-toggle::before{filter:invert(1) opacity(.78)}")
         # Fail loudly if future upstream formatting defeats the scoper. Theme
         # selectors are emitted separately above; the component block itself must
         # never retain a document-root selector.
         scoped_audit = replace(scoped, r"/\*.*?\*/"s => "")
         occursin(r"(^|[},])\s*(?:html|body|:root)\b"m, scoped_audit) &&
             error("fragment CSS contains an unscoped document selector")
-        frag_shim = islands_dirname === nothing ? "" : string(
+        frag_shim = enc_islands_dirname === nothing ? "" : string(
             _file_protocol_warning_script(),
-            "<script data-therapy-rerun=\"blocking\" src=\"", assets_base, "/", islands_dirname, "/shim.js\"></script>",
+            "<script data-therapy-rerun=\"blocking\" src=\"", assets_base, "/", enc_islands_dirname, "/shim.js\"></script>",
         )
         fragment_resources = fragment_dependencies === :inline ? string(
             "<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/daisyui@5.6.2/themes.css\">\n",
@@ -1868,6 +2030,7 @@ function __piSetTheme(t){document.documentElement.setAttribute('data-theme',t);t
             "</div>\n",
         )
     end
+    standalone_toc_dark_css = string(":root:is(", _dark_themes, ") .plutoui-toc .toc-toggle::before{filter:invert(1) opacity(.78)}\n")
     return string(
         "<!DOCTYPE html>\n<html lang=\"en\" data-theme=\"fun-light\">\n<head>\n<meta charset=\"utf-8\">\n",
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n",
@@ -1875,7 +2038,7 @@ function __piSetTheme(t){document.documentElement.setAttribute('data-theme',t);t
         "<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/daisyui@5.6.2/themes.css\">\n",
         "<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/katex@0.11.1/dist/katex.min.css\">\n",
         "<script defer src=\"https://cdn.jsdelivr.net/npm/katex@0.11.1/dist/katex.min.js\"></script>\n",
-        "<title>", name, "</title>\n<style>\n", dui_css, "\n", pluto_css,
+        "<title>", _esc(name), "</title>\n<style>\n", dui_css_clean, "\n", classic_themes_min, "\n", pluto_css, "\n", standalone_toc_dark_css,
         "</style>\n</head>\n<body>\n", picker_block, "\n", toc_html(false), "<main>\n", cells_html, "</main>\n",
         shim_tag, "\n", wiring, "\n", katex_js, "\n", hl_js, "\n", tree_js, "\n</body>\n</html>\n",
     )

@@ -97,7 +97,7 @@ function notebook_export_cache_key(
     fragment::Bool=false,
     fragment_dependencies::Symbol=:inline,
     assets_base::AbstractString="",
-    optimize=false,
+    optimize=:size,
     verify::Bool=true,
     oracle_samples::Integer=5,
     max_wasm_size_per_group::Integer=5_000_000,
@@ -143,17 +143,19 @@ function notebook_export_cache_key(
 end
 
 """
-    restore_cached_export(cache_dir, key, output_dir, stem) -> Union{Nothing,String}
+    restore_cached_export(cache_dir, key, output_dir, stem; shared_fonts_path=nothing) -> Union{Nothing,String}
 
 If a verified cache entry for `key` exists in `cache_dir`, copy its exported
-files (`<stem>.html`, optional `<stem>.fragment.html`, optional `<stem>.islands/`)
-into `output_dir` and return the restored HTML path; otherwise return `nothing`.
+files (`<stem>.html`, optional `<stem>.fragment.html`, optional `<stem>.islands/`,
+and any shared font atlas target) into `output_dir` and return the restored HTML
+path; otherwise return `nothing`.
 """
 function restore_cached_export(
     cache_dir::AbstractString,
     key::AbstractString,
     output_dir::AbstractString,
-    stem::AbstractString,
+    stem::AbstractString;
+    shared_fonts_path::Union{Nothing,AbstractString}=nothing,
 )::Union{Nothing,String}
     get(ENV, "SNAPSHOT_CACHE", "1") == "0" && return nothing
     entry_dir = joinpath(cache_dir, key)
@@ -177,19 +179,35 @@ function restore_cached_export(
         isdir(dest_islands) && rm(dest_islands; recursive=true, force=true)
         cp(cached_islands, dest_islands; force=true)
     end
+
+    cached_shared_fonts = joinpath(entry_dir, "shared-fonts.json")
+    if isfile(cached_shared_fonts)
+        target_fonts = shared_fonts_path !== nothing ? String(shared_fonts_path) : begin
+            mpath = joinpath(output_dir, "$(stem).islands", "islands.json")
+            furl = isfile(mpath) ? get(JSON.parsefile(mpath), "fonts_url", nothing) : nothing
+            (furl isa AbstractString && !isempty(furl)) ?
+                normpath(joinpath(output_dir, "$(stem).islands", furl)) : nothing
+        end
+        if target_fonts !== nothing
+            mkpath(dirname(target_fonts))
+            cp(cached_shared_fonts, target_fonts; force=true)
+        end
+    end
     return dest_html
 end
 
 """
-    store_cached_export(cache_dir, key, output_dir, stem) -> String
+    store_cached_export(cache_dir, key, output_dir, stem; shared_fonts_path=nothing) -> String
 
-Atomically store exported notebook artifacts into `cache_dir/key`.
+Atomically store exported notebook artifacts (including any external
+`shared_fonts_path` target referenced by `islands.json`) into `cache_dir/key`.
 """
 function store_cached_export(
     cache_dir::AbstractString,
     key::AbstractString,
     output_dir::AbstractString,
-    stem::AbstractString,
+    stem::AbstractString;
+    shared_fonts_path::Union{Nothing,AbstractString}=nothing,
 )::String
     get(ENV, "SNAPSHOT_CACHE", "1") == "0" && return ""
     mkpath(cache_dir)
@@ -206,6 +224,21 @@ function store_cached_export(
 
     src_islands = joinpath(output_dir, "$(stem).islands")
     isdir(src_islands) && cp(src_islands, joinpath(tmp_dir, "$(stem).islands"); force=true)
+
+    src_shared_fonts = if shared_fonts_path !== nothing
+        String(shared_fonts_path)
+    elseif isdir(src_islands)
+        mpath = joinpath(src_islands, "islands.json")
+        furl = isfile(mpath) ? get(JSON.parsefile(mpath), "fonts_url", nothing) : nothing
+        (furl isa AbstractString && !isempty(furl)) ?
+            normpath(joinpath(src_islands, furl)) : nothing
+    else
+        nothing
+    end
+    if src_shared_fonts !== nothing && isfile(src_shared_fonts)
+        in_islands = isdir(src_islands) && startswith(abspath(src_shared_fonts), abspath(src_islands) * Base.Filesystem.path_separator)
+        in_islands || cp(src_shared_fonts, joinpath(tmp_dir, "shared-fonts.json"); force=true)
+    end
 
     write(joinpath(tmp_dir, ".snapshot-cache-ok"), key * "\n")
     isdir(entry_dir) && rm(entry_dir; recursive=true, force=true)

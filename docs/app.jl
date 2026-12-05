@@ -50,8 +50,8 @@ let assets = joinpath(@__DIR__, "assets")
     isdir(assets) && Therapy.staticfiles(app, assets, "assets")
 end
 
-# Per-notebook routes — /notebooks/<slug>/ renders the export in an iframe
-# INSIDE the docs layout (no full-page navigation away from the webapp).
+# Per-notebook routes -- /notebooks/<slug>/ renders the exported notebook
+# inline inside the Therapy docs layout (NotebookPage component).
 import JSON
 let index_path = joinpath(@__DIR__, "notebooks-static", "index.json"),
     host = isdefined(Main, :TherapyApp) ? getfield(Main, :TherapyApp) : Main
