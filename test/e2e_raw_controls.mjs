@@ -1,18 +1,27 @@
 import fs from "node:fs"
 import http from "node:http"
 import path from "node:path"
-import { pathToFileURL } from "node:url"
+import { createRequire } from "node:module"
+import { fileURLToPath } from "node:url"
 
+const HERE = path.dirname(fileURLToPath(import.meta.url))
 const OUT = process.argv[2]
 const candidates = [
-  "/Users/daleblack/Documents/dev/GroupTherapyOrg/snapshot/worker/node_modules/playwright/index.mjs",
-  "playwright",
-]
-let chromium
+  process.env.PLAYWRIGHT_NODE_MODULES,
+  path.join(HERE, "..", "node_modules/"),
+  path.join(HERE, "..", "..", "Therapy.jl", "node_modules/"),
+  path.join(HERE, "..", "..", "..", "Therapy.jl", "node_modules/"),
+].filter(Boolean)
+let chromium = null
 for (const candidate of candidates) {
   try {
-    ;({ chromium } = await import(candidate.startsWith("/") ? pathToFileURL(candidate) : candidate))
-    break
+    chromium = createRequire(candidate.endsWith("/") ? candidate : candidate + "/")("playwright").chromium
+    if (chromium) break
+  } catch {}
+}
+if (!chromium) {
+  try {
+    ;({ chromium } = await import("playwright"))
   } catch {}
 }
 if (!chromium) process.exit(2)

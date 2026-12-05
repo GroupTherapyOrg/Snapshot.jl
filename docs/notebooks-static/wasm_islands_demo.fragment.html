@@ -1,27 +1,8 @@
 <div class="snap-notebook" data-snapshot-requires="daisyui-themes@5.6.2 katex@0.11.1">
 <style>
-/* classic-light / classic-dark — 1:1 ports of Pluto's own palettes (Pluto
-   frontend/themes/light.css and dark.css, v0.20.28) onto the standard DaisyUI
-   tokens that src/pluto_css.jl's PLUTO_VAR_MAP consumes — so a notebook under
-   these themes renders with native Pluto colours, while DaisyUI site chrome
-   uses the same palette. Token ← Pluto var derivations noted inline.
 
-   SINGLE SOURCE OF TRUTH, used twice:
-     - src/pluto_css.jl reads it at precompile time → CLASSIC_THEMES_CSS, inlined
-       into every export (standalone + fragment), because the CDN
-       pinned DaisyUI themes sheet only ships the built-in themes.
-     - docs/input.css @imports it into the site stylesheet.
 
-   Selector shape matters: `:root[data-theme=…]` is specificity (0,2,0) so the
-   html-level attribute beats the bare `:root { …light tokens… }` block that the
-   host's DaisyUI themes sheet declares at (0,1,0). The bare
-   `[data-theme=…]` alternative
-   matches theme swatches / .snap-notebook divs, where inheritance proximity
-   already wins. */
 
-/* fun-light / fun-dark — Snapshot's playful export palettes. These are kept in
-   the same token sheet as the classic themes so standalone exports and scoped
-   collection fragments share one source of truth. */
 :root[data-theme="fun-light"] .snap-notebook,
 .snap-notebook[data-theme="fun-light"] {
   color-scheme: light;
@@ -88,29 +69,29 @@
   --noise: 0;
 }
 
-/* classic-light — Pluto frontend/themes/light.css → DaisyUI tokens */
+
 :root[data-theme="classic-light"] .snap-notebook,
 .snap-notebook[data-theme="classic-light"] {
   color-scheme: light;
-  --color-base-100: #ffffff;              /* --main-bg-color / --pluto-output-bg-color */
-  --color-base-200: hsl(46 90% 98%);      /* --code-background (Pluto's cream code bg) */
-  --color-base-300: #d9d9d9;              /* --rule-color rgba(0,0,0,.15) on white */
-  --color-base-content: hsl(0 0% 25%);    /* --pluto-output-color */
-  --color-primary: #284ebd;               /* --selected-cell-color rgba(40,78,189) */
-  --color-primary-content: #ffffff;       /* --admonition-title-color */
-  --color-secondary: #6432b3;             /* --pluto-logs-debug-accent-color */
+  --color-base-100: #ffffff;              
+  --color-base-200: hsl(46 90% 98%);      
+  --color-base-300: #d9d9d9;              
+  --color-base-content: hsl(0 0% 25%);    
+  --color-primary: #284ebd;               
+  --color-primary-content: #ffffff;       
+  --color-secondary: #6432b3;             
   --color-secondary-content: #ffffff;
-  --color-accent: #177377;                /* --footnote-border-color teal rgba(23,115,119) */
+  --color-accent: #177377;                
   --color-accent-content: #ffffff;
-  --color-neutral: #2a2a2b;               /* --ui-button-color */
+  --color-neutral: #2a2a2b;               
   --color-neutral-content: #ffffff;
-  --color-info: #94b6e2;                  /* --jl-info-accent-color rgb(148,182,226) */
+  --color-info: #94b6e2;                  
   --color-info-content: #16324e;
-  --color-success: #9ec889;               /* --jl-message-accent-color rgb(158,200,137) */
+  --color-success: #9ec889;               
   --color-success-content: #1e3a1a;
-  --color-warning: #cfc78a;               /* --jl-warn-accent-color rgb(207,199,138) */
+  --color-warning: #cfc78a;               
   --color-warning-content: #443e15;
-  --color-error: #ac4234;                 /* --pluto-logs-danger-accent-color rgb(172,66,52) */
+  --color-error: #ac4234;                 
   --color-error-content: #ffffff;
   --radius-selector: 0.5rem;
   --radius-field: 0.25rem;
@@ -122,29 +103,29 @@
   --noise: 0;
 }
 
-/* classic-dark — Pluto frontend/themes/dark.css → DaisyUI tokens */
+
 :root[data-theme="classic-dark"] .snap-notebook,
 .snap-notebook[data-theme="classic-dark"] {
   color-scheme: dark;
-  --color-base-100: hsl(0 0% 12%);        /* --main-bg-color */
-  --color-base-200: hsl(222 16% 19%);     /* --code-background (blue-gray code bg) */
-  --color-base-300: #414141;              /* --rule-color rgba(255,255,255,.15) on base-100 */
-  --color-base-content: hsl(0 0% 77%);    /* --pluto-output-color */
-  --color-primary: #2893bd;               /* --selected-cell-color rgb(40,147,189) */
-  --color-primary-content: #000000;       /* --admonition-title-color */
-  --color-secondary: #c087dd;             /* --jl-debug-accent-color hsl(283,59%,69%) */
+  --color-base-100: hsl(0 0% 12%);        
+  --color-base-200: hsl(222 16% 19%);     
+  --color-base-300: #414141;              
+  --color-base-content: hsl(0 0% 77%);    
+  --color-primary: #2893bd;               
+  --color-primary-content: #000000;       
+  --color-secondary: #c087dd;             
   --color-secondary-content: #1a0a24;
-  --color-accent: #00ab85;                /* --cm-color-html */
+  --color-accent: #00ab85;                
   --color-accent-content: #00190f;
-  --color-neutral: #2c2c2c;               /* --overlay-button-bg */
+  --color-neutral: #2c2c2c;               
   --color-neutral-content: #c7c7c7;
-  --color-info: #5c8ccd;                  /* --jl-info-accent-color rgb(92,140,205) */
+  --color-info: #5c8ccd;                  
   --color-info-content: #000000;
-  --color-success: #83bf8a;               /* --jl-message-accent-color rgb(131,191,138) */
+  --color-success: #83bf8a;               
   --color-success-content: #000000;
-  --color-warning: #ddd464;               /* --jl-warn-accent-color rgb(221,212,100) */
+  --color-warning: #ddd464;               
   --color-warning-content: #000000;
-  --color-error: #ff7562;                 /* --jl-danger-accent-color rgb(255,117,98) */
+  --color-error: #ff7562;                 
   --color-error-content: #000000;
   --radius-selector: 0.5rem;
   --radius-field: 0.25rem;
@@ -156,13 +137,11 @@
   --noise: 0;
 }
 
+:root:is([data-theme="fun-dark"],[data-theme="classic-dark"],[data-theme="dark"],[data-theme="synthwave"],[data-theme="halloween"],[data-theme="forest"],[data-theme="aqua"],[data-theme="black"],[data-theme="luxury"],[data-theme="dracula"],[data-theme="business"],[data-theme="night"],[data-theme="coffee"],[data-theme="dim"],[data-theme="sunset"],[data-theme="abyss"]) .snap-notebook .plutoui-toc .toc-toggle::before,.snap-notebook:is([data-theme="fun-dark"],[data-theme="classic-dark"],[data-theme="dark"],[data-theme="synthwave"],[data-theme="halloween"],[data-theme="forest"],[data-theme="aqua"],[data-theme="black"],[data-theme="luxury"],[data-theme="dracula"],[data-theme="business"],[data-theme="night"],[data-theme="coffee"],[data-theme="dim"],[data-theme="sunset"],[data-theme="abyss"]) .plutoui-toc .toc-toggle::before{filter:invert(1) opacity(.78)}
 @scope (.snap-notebook) {
 :scope{--pl-muted:color-mix(in oklab,var(--color-base-content) 60%,transparent)}
 :scope{font-family:var(--system-ui-font-stack,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif);max-width:768px;margin:0 auto;padding:2rem 1rem;line-height:1.65;color:var(--color-base-content);background:var(--color-base-100)}
-/* Pluto's tree/table/code use white-space:pre (no wrap); the output box must
-   scroll horizontally so wide content (long arrays, wide tables, long inline
-   math) stays inside the cell column instead of bleeding off-page — exactly
-   how Pluto's own cell output behaves. */
+
 pluto-output{display:block;overflow-x:auto;overflow-y:visible}
 .cell{margin:1.1rem 0}
 .wasmmakie-island,.snap-reactive canvas{max-width:100%;height:auto}
@@ -170,12 +149,7 @@ input[type=range]{accent-color:var(--color-primary);width:15rem;vertical-align:m
 select,input[type=number]{accent-color:var(--color-primary)}
 bond{display:inline-block}
 a{color:var(--color-primary)}
-/* Tailwind's preflight deliberately removes native control chrome. Restore a clear,
-   theme-aware affordance for raw HTML controls whose authors did not claim styling
-   ownership with a class, inline style, or data-snapshot-unstyled. Pluto commonly
-   places HTML-literal controls below transparent <div> / <bond> wrappers, so this is
-   intentionally descendant-scoped rather than direct-child-scoped. The final :not()
-   prevents the fallback from crossing into an authored component wrapper. */
+
 :where(pluto-output[data-mime="text/html"]) :where(button,input:not([type]),input[type="button"],input[type="submit"],input[type="reset"],input[type="text"],input[type="number"],input[type="email"],input[type="search"],input[type="url"],input[type="password"],select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)){
   box-sizing:border-box;font:inherit;color:var(--color-base-content);background:var(--color-base-100);border:1px solid var(--color-base-300);border-radius:var(--radius-field,.5rem)
 }
@@ -187,45 +161,24 @@ a{color:var(--color-primary)}
 :where(pluto-output[data-mime="text/html"]) :where(button,input[type="button"],input[type="submit"],input[type="reset"]):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):hover:not(:disabled){background:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content));border-color:color-mix(in oklab,var(--color-primary) 92%,var(--color-base-content))}
 :where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}
 :where(pluto-output[data-mime="text/html"]) :where(button,input,select,textarea):not([class]):not([style]):not([data-snapshot-unstyled]):not(:where(pluto-output[data-mime="text/html"] :is([class],[style],[data-snapshot-unstyled]) *)):disabled{opacity:.5;cursor:not-allowed}
-/* floating DaisyUI theme picker (test control): swaps <html data-theme>; because the
-   ported Pluto output CSS reads DaisyUI --color-* tokens, ONE swap restyles every cell */
+
 .snap-theme-picker{position:fixed;top:.75rem;left:.75rem;z-index:50;display:flex;align-items:center;gap:.4rem;background:var(--color-base-200);color:var(--color-base-content);border:1px solid var(--color-base-300);border-radius:.6rem;padding:.35rem .55rem;box-shadow:0 1px 4px rgba(0,0,0,.14);font-size:.8rem;line-height:1}
 .snap-theme-picker select{background:var(--color-base-100);color:var(--color-base-content);border:1px solid var(--color-base-300);border-radius:.4rem;padding:.25rem .45rem;font-size:.8rem;font-family:inherit;cursor:pointer}
-/* shown-code blocks = OUR Lezer-highlighted SOURCE, sit BELOW the cell's pluto-output
-   (Pluto's own output CSS owns everything INSIDE pluto-output; this is the code listing) */
+
 .pl-cell{margin:1.25rem 0}
 .pl-code{background:var(--color-base-200);border-radius:.4rem;padding:.5rem .75rem;overflow-x:auto;max-width:100%;font-size:.8em;line-height:1.5;margin:.4rem 0 0}
 .pl-code code{background:none;padding:0;font-size:1em;white-space:pre;font-family:var(--julia-mono-font-stack,ui-monospace,Menlo,monospace)}
-/* keep wide cell content inside the notebook column (don't blow out the page):
-   long code lines scroll within their block; PlutoUI multi-slider rows wrap;
-   widgets/markdown never exceed the column; anything still wide scrolls in-cell.
-   NOTE: these are intentionally UNPREFIXED. The standalone page has NO .snap-notebook
-   wrapper (it uses <main>), and in the docs fragment the whole sheet is wrapped in
-   `@scope (.snap-notebook)` — so a `.snap-notebook X` selector matched NOTHING in either
-   context (the earlier 272px residual). Bare class/element selectors auto-scope under
-   @scope for the fragment and stay notebook-specific (these are Pluto/PlutoUI classes)
-   for the standalone page. */
+
 pre,table,bond,.markdown,img{max-width:100%}
 .slider_group_inner,.slider_group,.on_small_show,.on_big_show{flex-wrap:wrap !important;max-width:100% !important}
-/* PlutoUI/combine `sidebar-left|right` parks slider columns in the PAGE MARGIN via
-   `position:absolute; left:100%` (Pluto's full-width editor has room); in our narrow
-   embedded column that flings them past the right edge by their own ~17rem width (the
-   272px page overflow + sliders in the gutter). Flow them inline instead — `position:
-   static` also neutralises the left/right/top:100% offsets (they only apply to
-   positioned boxes). `.aside` is PlutoUI.combine's own margin-aside variant. */
+
 .sidebar-left,.sidebar-right,.sidebar-bottom,.slider_group.aside,.plutoui-sidebar,.plutoui-sidebar.aside{position:static !important;left:auto !important;right:auto !important;top:auto !important;width:auto !important;max-width:100% !important;transform:none !important;box-shadow:none !important}
-/* PlutoUI.aside() (margin notes / admonitions in the gutter) does the SAME trick via
-   an inline cell <style>: `aside.plutoui-aside-wrapper{position:absolute;right:-11px;
-   width:0}` + `> div{width:300px}` — a zero-width anchor whose 300px child spills past
-   the right edge (the fractals / PlutoUI.jl 312px overflow). Flow the note inline in
-   our narrow column instead: static anchor, and the child caps at the column width. */
+
 .plutoui-aside-wrapper{position:static !important;right:auto !important;left:auto !important;width:auto !important}
 .plutoui-aside-wrapper>div{width:auto !important;max-width:100% !important}
-/* safety net: anything STILL wider than the column scrolls within the notebook column
-   rather than pushing the page layout out (e.g. a stray fixed-width figure). */
+
 .snap-cells,main{overflow-x:auto}
-/* Lezer-Julia token highlight. These consume the same shared syntax tokens as
-   Pluto/CodeMirror in PLUTO_VAR_MAP, so upstream and exported code cannot drift. */
+
 .tok-keyword,.tok-controlKeyword,.tok-definitionKeyword,.tok-moduleKeyword,.tok-operatorKeyword{color:var(--snapshot-syntax-keyword)}
 .tok-comment,.tok-lineComment,.tok-blockComment{color:var(--pl-muted);font-style:italic}
 .tok-string,.tok-character,.tok-special{color:var(--snapshot-syntax-string)}
@@ -234,10 +187,7 @@ pre,table,bond,.markdown,img{max-width:100%}
 .tok-macroName{color:var(--snapshot-syntax-macro)}
 .tok-function,.tok-definition{color:var(--snapshot-syntax-function)}
 .tok-operator,.tok-arithmeticOperator,.tok-compareOperator,.tok-logicOperator,.tok-derefOperator,.tok-typeOperator{color:var(--color-base-content);opacity:.8}
-/* ── SCOPED EMBEDDED ToC: strictly contained inside its own `.snap-notebook`
-   container — NEVER `position: fixed` escaping to the viewport edge. That lets
-   multiple notebooks on one page each carry their own sticky PlutoUI ToC alongside
-   a page-level host ToC with zero collision and zero overlap. */
+
 :scope[data-has-toc="1"]{container-type:inline-size;container-name:snap-notebook}
 .snap-toc-layout{display:flex;flex-direction:column;gap:1.25rem;min-width:0}
 .snap-toc-layout>.snap-cells{min-width:0}
@@ -362,11 +312,10 @@ pre,table,bond,.markdown,img{max-width:100%}
     padding:.1rem 0 .25rem 0
   }
 }
-/* Dark-mode filter for PlutoUI's black SVG toggle icon */
-:scope[data-theme="fun-dark"] .plutoui-toc .toc-toggle::before,
-:scope[data-theme="classic-dark"] .plutoui-toc .toc-toggle::before{filter:invert(1) opacity(.78)}
+
+:scope:is([data-theme="fun-dark"],[data-theme="classic-dark"],[data-theme="dark"],[data-theme="synthwave"],[data-theme="halloween"],[data-theme="forest"],[data-theme="aqua"],[data-theme="black"],[data-theme="luxury"],[data-theme="dracula"],[data-theme="business"],[data-theme="night"],[data-theme="coffee"],[data-theme="dim"],[data-theme="sunset"],[data-theme="abyss"]) .plutoui-toc .toc-toggle::before{filter:invert(1) opacity(.78)}
 .pl-plain{
-  font-family:var(--pl-mono);
+  font-family:var(--julia-mono-font-stack,ui-monospace,Menlo,monospace);
   font-size:.82rem;
   line-height:1.45;
   overflow-x:auto;
@@ -376,165 +325,7 @@ pre,table,bond,.markdown,img{max-width:100%}
   background:color-mix(in oklab,var(--color-base-200) 75%,transparent)
 }
 
-/* classic-light / classic-dark — 1:1 ports of Pluto's own palettes (Pluto
-   frontend/themes/light.css and dark.css, v0.20.28) onto the standard DaisyUI
-   tokens that src/pluto_css.jl's PLUTO_VAR_MAP consumes — so a notebook under
-   these themes renders with native Pluto colours, while DaisyUI site chrome
-   uses the same palette. Token ← Pluto var derivations noted inline.
 
-   SINGLE SOURCE OF TRUTH, used twice:
-     - src/pluto_css.jl reads it at precompile time → CLASSIC_THEMES_CSS, inlined
-       into every export (standalone + fragment), because the CDN
-       pinned DaisyUI themes sheet only ships the built-in themes.
-     - docs/input.css @imports it into the site stylesheet.
-
-   Selector shape matters: `:scope[data-theme=…]` is specificity (0,2,0) so the
-   html-level attribute beats the bare `:scope { …light tokens… }` block that the
-   host's DaisyUI themes sheet declares at (0,1,0). The bare
-   `[data-theme=…]` alternative
-   matches theme swatches / .snap-notebook divs, where inheritance proximity
-   already wins. */
-
-/* fun-light / fun-dark — Snapshot's playful export palettes. These are kept in
-   the same token sheet as the classic themes so standalone exports and scoped
-   collection fragments share one source of truth. */
-:scope[data-theme="fun-light"],
-[data-theme="fun-light"] {
-  color-scheme: light;
-  --color-base-100: #ffffff;
-  --color-base-200: #f7f7fa;
-  --color-base-300: #e5e4ed;
-  --color-base-content: #28293b;
-  --color-primary: #747bd8;
-  --color-primary-content: #ffffff;
-  --color-secondary: #73bd88;
-  --color-secondary-content: #172a1e;
-  --color-accent: #d9a947;
-  --color-accent-content: #2b220e;
-  --color-neutral: #35364a;
-  --color-neutral-content: #ffffff;
-  --color-info: #8ba9df;
-  --color-info-content: #14213a;
-  --color-success: #73bd88;
-  --color-success-content: #172a1e;
-  --color-warning: #e2c66f;
-  --color-warning-content: #32270d;
-  --color-error: #d77970;
-  --color-error-content: #331713;
-  --radius-selector: 1rem;
-  --radius-field: .65rem;
-  --radius-box: 1.5rem;
-  --size-selector: .25rem;
-  --size-field: .25rem;
-  --border: 1px;
-  --depth: 1;
-  --noise: 0;
-}
-
-:scope[data-theme="fun-dark"],
-[data-theme="fun-dark"] {
-  color-scheme: dark;
-  --color-base-100: #20212b;
-  --color-base-200: #181922;
-  --color-base-300: #30313f;
-  --color-base-content: #eeedf5;
-  --color-primary: #989df2;
-  --color-primary-content: #171821;
-  --color-secondary: #78c795;
-  --color-secondary-content: #12241a;
-  --color-accent: #d6b960;
-  --color-accent-content: #29220f;
-  --color-neutral: #3a3b4c;
-  --color-neutral-content: #f4f3fb;
-  --color-info: #86a8e5;
-  --color-info-content: #101827;
-  --color-success: #78c795;
-  --color-success-content: #102219;
-  --color-warning: #dcc26d;
-  --color-warning-content: #29220f;
-  --color-error: #dc8178;
-  --color-error-content: #2b1310;
-  --radius-selector: 1rem;
-  --radius-field: .65rem;
-  --radius-box: 1.5rem;
-  --size-selector: .25rem;
-  --size-field: .25rem;
-  --border: 1px;
-  --depth: 1;
-  --noise: 0;
-}
-
-/* classic-light — Pluto frontend/themes/light.css → DaisyUI tokens */
-:scope[data-theme="classic-light"],
-[data-theme="classic-light"] {
-  color-scheme: light;
-  --color-base-100: #ffffff;              /* --main-bg-color / --pluto-output-bg-color */
-  --color-base-200: hsl(46 90% 98%);      /* --code-background (Pluto's cream code bg) */
-  --color-base-300: #d9d9d9;              /* --rule-color rgba(0,0,0,.15) on white */
-  --color-base-content: hsl(0 0% 25%);    /* --pluto-output-color */
-  --color-primary: #284ebd;               /* --selected-cell-color rgba(40,78,189) */
-  --color-primary-content: #ffffff;       /* --admonition-title-color */
-  --color-secondary: #6432b3;             /* --pluto-logs-debug-accent-color */
-  --color-secondary-content: #ffffff;
-  --color-accent: #177377;                /* --footnote-border-color teal rgba(23,115,119) */
-  --color-accent-content: #ffffff;
-  --color-neutral: #2a2a2b;               /* --ui-button-color */
-  --color-neutral-content: #ffffff;
-  --color-info: #94b6e2;                  /* --jl-info-accent-color rgb(148,182,226) */
-  --color-info-content: #16324e;
-  --color-success: #9ec889;               /* --jl-message-accent-color rgb(158,200,137) */
-  --color-success-content: #1e3a1a;
-  --color-warning: #cfc78a;               /* --jl-warn-accent-color rgb(207,199,138) */
-  --color-warning-content: #443e15;
-  --color-error: #ac4234;                 /* --pluto-logs-danger-accent-color rgb(172,66,52) */
-  --color-error-content: #ffffff;
-  --radius-selector: 0.5rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.5rem;
-  --size-selector: 0.25rem;
-  --size-field: 0.25rem;
-  --border: 1px;
-  --depth: 0;
-  --noise: 0;
-}
-
-/* classic-dark — Pluto frontend/themes/dark.css → DaisyUI tokens */
-:scope[data-theme="classic-dark"],
-[data-theme="classic-dark"] {
-  color-scheme: dark;
-  --color-base-100: hsl(0 0% 12%);        /* --main-bg-color */
-  --color-base-200: hsl(222 16% 19%);     /* --code-background (blue-gray code bg) */
-  --color-base-300: #414141;              /* --rule-color rgba(255,255,255,.15) on base-100 */
-  --color-base-content: hsl(0 0% 77%);    /* --pluto-output-color */
-  --color-primary: #2893bd;               /* --selected-cell-color rgb(40,147,189) */
-  --color-primary-content: #000000;       /* --admonition-title-color */
-  --color-secondary: #c087dd;             /* --jl-debug-accent-color hsl(283,59%,69%) */
-  --color-secondary-content: #1a0a24;
-  --color-accent: #00ab85;                /* --cm-color-html */
-  --color-accent-content: #00190f;
-  --color-neutral: #2c2c2c;               /* --overlay-button-bg */
-  --color-neutral-content: #c7c7c7;
-  --color-info: #5c8ccd;                  /* --jl-info-accent-color rgb(92,140,205) */
-  --color-info-content: #000000;
-  --color-success: #83bf8a;               /* --jl-message-accent-color rgb(131,191,138) */
-  --color-success-content: #000000;
-  --color-warning: #ddd464;               /* --jl-warn-accent-color rgb(221,212,100) */
-  --color-warning-content: #000000;
-  --color-error: #ff7562;                 /* --jl-danger-accent-color rgb(255,117,98) */
-  --color-error-content: #000000;
-  --radius-selector: 0.5rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.5rem;
-  --size-selector: 0.25rem;
-  --size-field: 0.25rem;
-  --border: 1px;
-  --depth: 0;
-  --noise: 0;
-}
-
-/* AUTO-GENERATED by src/pluto_css.jl — Pluto's output CSS re-themed to DaisyUI.
-   Every Pluto colour var below → a DaisyUI --color-* token. Do not hand-edit;
-   edit PLUTO_VAR_MAP / pluto-base.css and regenerate (write_pluto_css()). */
 :scope {
   --a-underline: color-mix(in oklab, var(--color-primary) 45%, transparent);
   --admonition-title-color: var(--color-primary-content);
@@ -630,11 +421,8 @@ pre,table,bond,.markdown,img{max-width:100%}
   --white: var(--color-base-100);
 }
 
-/* Pluto output rules (editor.css pluto-output sections + treeview.css +
-   PlutoUI TableOfContents), copied from Pluto frontend. The DaisyUI var-map
-   + ansi/highlightjs/error are added by src/pluto_css.jl at load. Regenerate on
-   a Pluto/PlutoUI bump via Snapshot.write_pluto_css(). */
-/* ─── VERBATIM: Pluto editor.css 122-528 (pluto-output output rules) ─── */
+
+
 pluto-output {
     font-family: "Alegreya Sans", "Trebuchet MS", sans-serif;
     font-size: 14.5px;
@@ -687,7 +475,7 @@ pluto-output h2:empty {
 
 pluto-output h3 {
     font-size: 1.6rem;
-    /* border-bottom: 2px dotted rgba(0,0,0,.15); */
+    
 }
 
 pluto-output h4 {
@@ -717,7 +505,7 @@ pluto-output p {
     line-height: 1.6em;
 }
 
-/* This allows a linebreak in Markdown using backslash with smaller spacing compared to paragraph in firefox */
+
 pluto-output br {
     margin-block-end: 0;
 }
@@ -726,14 +514,13 @@ pluto-output p:first-child {
     margin-block-start: 0px;
 }
 
-/* https://github.com/necolas/normalize.css/blob/fc091cce1534909334c1911709a39c22d406977b/normalize.css#L96 */
+
 b,
 strong {
     font-weight: bolder;
 }
 
-/* I actually just want to get rid of the margin-block-start on the p tag,
-    but css doesn't allow that. So I have to move the list up, instead of not moving it up */
+
 pluto-output li p + ul,
 pluto-output li p + ol {
     margin-block-start: calc(var(--pluto-cell-spacing) * -1);
@@ -749,10 +536,10 @@ pluto-output video {
 
 a {
     color: var(--black);
-    /* font-weight: bold; */
+    
     text-decoration-thickness: 2px;
     text-decoration-color: var(--a-underline);
-    /* text-shadow: 1px -1px 0px #ffffff33; */
+    
 }
 a:hover {
     text-decoration-color: var(--black);
@@ -764,7 +551,7 @@ a:hover {
 
 pluto-output code {
     font-family: var(--julia-mono-font-stack);
-    font-size: 0.9em; /* not rem */
+    font-size: 0.9em; 
     font-variant-ligatures: none;
 }
 
@@ -794,7 +581,7 @@ pluto-output pre {
     white-space: pre-wrap;
     word-break: break-all;
     tab-size: 4;
-    -moz-tab-size: 4; /* https://bugzilla.mozilla.org/show_bug.cgi?id=737785 */
+    -moz-tab-size: 4; 
     font-family: var(--julia-mono-font-stack);
     font-size: 0.8rem;
     font-variant-ligatures: none;
@@ -860,7 +647,7 @@ pluto-output div.admonition {
 }
 pluto-output div.admonition .admonition-title {
     background: var(--jl-message-accent-color);
-    margin: -1px; /* Fixes a rendering glitch in Chrome */
+    margin: -1px; 
     margin-left: -0.55rem;
     margin-right: -0.55rem;
 }
@@ -918,7 +705,7 @@ pluto-output div.footnote p.footnote-title {
     font-weight: 700;
     margin-block-end: 0px;
     letter-spacing: -0.05em;
-    /* font-variant: small-caps; */
+    
 }
 
 pluto-output div.footnote p.footnote-title ~ * {
@@ -984,14 +771,12 @@ kbd {
     font-weight: 600;
 }
 
-/* Avoid scrollbar in in-line latex with markdown, see https://github.com/JuliaPluto/Pluto.jl/issues/1309 */
+
 pluto-output mjx-assistive-mml {
     height: 1px;
 }
 
-/* Allow horizontal scrolling of wide markdown content (e.g. long MathJax
-   expressions) while keeping vertical overflow hidden. This still prevents
-   scrollbars for simple headers but avoids clipping.  */
+
 .raw-html-wrapper > div.markdown {
     overflow-x: auto;
     overflow-y: hidden;
@@ -1023,7 +808,7 @@ pluto-output details summary {
     transition:
         color 0.25s ease-in-out,
         background-color 0.25s ease-in-out;
-    /* Border may have transparency, let's not change the border with a background-color */
+    
     background-clip: padding-box;
 }
 
@@ -1043,7 +828,7 @@ pluto-output details[open] summary {
     margin-bottom: 0.5em;
 }
 
-/* ─── VERBATIM: Pluto editor.css 3044-3077 (.pluto-docs-binding output) ─── */
+
 .pluto-docs-binding {
     margin: 0.5em;
     padding: 1em;
@@ -1079,11 +864,11 @@ pluto-output details[open] summary {
     font-size: 1.1em;
 }
 
-/* ─── VERBATIM: Pluto treeview.css (@charset/@import stripped) ─── */
 
 
 
-/*  */
+
+
 
 pluto-tree,
 pluto-tree-pair {
@@ -1167,7 +952,7 @@ pluto-tree.collapsed > pluto-tree-prefix > .short {
     display: block;
 }
 
-/*  */
+
 
 pluto-tree p-r {
     margin-left: 3em;
@@ -1188,7 +973,7 @@ pluto-tree pluto-tree-items.Tuple > p-r > p-k {
     user-select: none;
 }
 
-/*  */
+
 
 pluto-tree.Array > pluto-tree-prefix::after {
     content: "[";
@@ -1220,7 +1005,7 @@ pluto-tree pluto-tree-items.struct::after {
     content: ")";
 }
 
-/*  */
+
 
 pluto-tree pluto-tree-items.Array > p-r > p-k::after,
 pluto-tree pluto-tree-items.Set > p-r > p-k::after,
@@ -1250,7 +1035,7 @@ pluto-tree-more {
     display: inline-block;
     padding: 0.6em 0em;
     cursor: pointer;
-    /* this only affects pluto-tree-more inside a table */
+    
     width: 100%;
     white-space: nowrap;
 }
@@ -1304,7 +1089,7 @@ pluto-tree.collapsed pluto-tree-more::before {
     background-image: url("https://cdn.jsdelivr.net/gh/ionic-team/ionicons@5.5.1/src/svg/ellipsis-horizontal.svg");
 }
 
-/*  */
+
 
 pluto-tree.collapsed img {
     max-width: 4rem;
@@ -1321,7 +1106,7 @@ pluto-tree p-r pre {
     word-break: normal;
 }
 
-/*  */
+
 
 jlerror {
     font-size: 0.75rem;
@@ -1388,9 +1173,9 @@ jlerror .stacktrace-waiting-to-view button {
 }
 jlerror > section > ol {
     line-height: 1.6;
-    /* transform: perspective(29rem) rotateX(-12.7deg); */
-    /* transform-origin: top; */
-    /* perspective-origin: top; */
+    
+    
+    
 }
 jlerror > section > ol > li {
     margin-block-end: 1em;
@@ -1421,7 +1206,7 @@ jlerror > section .classical-frame > mark > strong {
     color: var(--black);
 }
 jlerror > section .classical-frame s-span {
-    /* color: var(--cm-color-type); */
+    
 }
 jlerror > section .classical-frame s-span .argument_name {
     color: var(--jlerror-mark-color);
@@ -1432,7 +1217,7 @@ jlerror > section .frame-source {
     display: flex;
     flex-direction: row;
     align-items: baseline;
-    /* justify-content: flex-end; */
+    
 }
 jlerror > section .frame-source > a {
     background: var(--jlerror-a-bg-color);
@@ -1440,7 +1225,7 @@ jlerror > section .frame-source > a {
     padding: 1px 7px;
     text-decoration: none;
     border-left: 3px solid var(--jlerror-a-border-left-color);
-    /* font-family: var(--system-ui-font-stack); */
+    
 }
 jlerror > section .frame-source > a:not([href]) {
     filter: grayscale(1);
@@ -1462,13 +1247,13 @@ jlerror > section .doclink {
 jlerror li::marker {
     background: red;
     border: 3px solid red;
-    /* font-size: 0.7rem; */
+    
     font-weight: 900;
     color: var(--pluto-logs-key-color);
 }
 
 jlerror li.from_this_notebook .classical-frame {
-    /* opacity: 0.4; */
+    
 }
 
 jlerror li a.frame-line-preview {
@@ -1609,7 +1394,7 @@ table.pluto-table thead:hover .schema-names th {
 table.pluto-table tbody th:first-child {
     background-color: var(--main-bg-color);
     position: sticky;
-    left: -10px; /* padding-left of pluto-output*/
+    left: -10px; 
     white-space: nowrap;
 }
 
@@ -1643,7 +1428,7 @@ pluto-tree.collapsed p-v > pre {
     overflow-y: hidden;
 }
 
-/* ─── VERBATIM: PlutoUI TableOfContents.jl style block (tags stripped) ─── */
+
 @media not print {
 
 .plutoui-toc {
@@ -1674,7 +1459,7 @@ pluto-tree.collapsed p-v > pre {
 	width: min(80vw, 300px);
 	padding: 0.5rem;
 	padding-top: 0em;
-	/* border: 3px solid rgba(0, 0, 0, 0.15); */
+	
 	border-radius: 10px;
 	max-height: calc(100vh - 5rem - 90px);
 	overflow: auto;
@@ -1699,7 +1484,7 @@ pluto-tree.collapsed p-v > pre {
 	padding-bottom: 0em;
 	border-bottom: none;
 }
-}  /* End of Media print query */
+}  
 .plutoui-toc.aside.hide .open-toc,
 .plutoui-toc.aside:not(.hide) .closed-toc,
 .plutoui-toc:not(.aside) .closed-toc {
@@ -1727,7 +1512,7 @@ pluto-tree.collapsed p-v > pre {
     height: 1em;
     width: 1em;
     background-image: url("https://cdn.jsdelivr.net/gh/ionic-team/ionicons@5.5.1/src/svg/list-outline.svg");
-	/* generated using https://dopiaza.org/tools/datauri/index.php */
+	
     background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgNTEyIDUxMiI+PHRpdGxlPmlvbmljb25zLXY1LW88L3RpdGxlPjxsaW5lIHgxPSIxNjAiIHkxPSIxNDQiIHgyPSI0NDgiIHkyPSIxNDQiIHN0eWxlPSJmaWxsOm5vbmU7c3Ryb2tlOiMwMDA7c3Ryb2tlLWxpbmVjYXA6cm91bmQ7c3Ryb2tlLWxpbmVqb2luOnJvdW5kO3N0cm9rZS13aWR0aDozMnB4Ii8+PGxpbmUgeDE9IjE2MCIgeTE9IjI1NiIgeDI9IjQ0OCIgeTI9IjI1NiIgc3R5bGU9ImZpbGw6bm9uZTtzdHJva2U6IzAwMDtzdHJva2UtbGluZWNhcDpyb3VuZDtzdHJva2UtbGluZWpvaW46cm91bmQ7c3Ryb2tlLXdpZHRoOjMycHgiLz48bGluZSB4MT0iMTYwIiB5MT0iMzY4IiB4Mj0iNDQ4IiB5Mj0iMzY4IiBzdHlsZT0iZmlsbDpub25lO3N0cm9rZTojMDAwO3N0cm9rZS1saW5lY2FwOnJvdW5kO3N0cm9rZS1saW5lam9pbjpyb3VuZDtzdHJva2Utd2lkdGg6MzJweCIvPjxjaXJjbGUgY3g9IjgwIiBjeT0iMTQ0IiByPSIxNiIgc3R5bGU9ImZpbGw6bm9uZTtzdHJva2U6IzAwMDtzdHJva2UtbGluZWNhcDpyb3VuZDtzdHJva2UtbGluZWpvaW46cm91bmQ7c3Ryb2tlLXdpZHRoOjMycHgiLz48Y2lyY2xlIGN4PSI4MCIgY3k9IjI1NiIgcj0iMTYiIHN0eWxlPSJmaWxsOm5vbmU7c3Ryb2tlOiMwMDA7c3Ryb2tlLWxpbmVjYXA6cm91bmQ7c3Ryb2tlLWxpbmVqb2luOnJvdW5kO3N0cm9rZS13aWR0aDozMnB4Ii8+PGNpcmNsZSBjeD0iODAiIGN5PSIzNjgiIHI9IjE2IiBzdHlsZT0iZmlsbDpub25lO3N0cm9rZTojMDAwO3N0cm9rZS1saW5lY2FwOnJvdW5kO3N0cm9rZS1saW5lam9pbjpyb3VuZDtzdHJva2Utd2lkdGg6MzJweCIvPjwvc3ZnPg==");
     background-size: 1em;
 	filter: var(--icon-filter);
@@ -1735,12 +1520,12 @@ pluto-tree.collapsed p-v > pre {
 
 .aside .toc-toggle.open-toc:hover::before {
     background-image: url("https://cdn.jsdelivr.net/gh/ionic-team/ionicons@5.5.1/src/svg/arrow-forward-outline.svg");
-	/* generated using https://dopiaza.org/tools/datauri/index.php */
+	
     background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgNTEyIDUxMiI+PHRpdGxlPmlvbmljb25zLXY1LWE8L3RpdGxlPjxwb2x5bGluZSBwb2ludHM9IjI2OCAxMTIgNDEyIDI1NiAyNjggNDAwIiBzdHlsZT0iZmlsbDpub25lO3N0cm9rZTojMDAwO3N0cm9rZS1saW5lY2FwOnJvdW5kO3N0cm9rZS1saW5lam9pbjpyb3VuZDtzdHJva2Utd2lkdGg6NDhweCIvPjxsaW5lIHgxPSIzOTIiIHkxPSIyNTYiIHgyPSIxMDAiIHkyPSIyNTYiIHN0eWxlPSJmaWxsOm5vbmU7c3Ryb2tlOiMwMDA7c3Ryb2tlLWxpbmVjYXA6cm91bmQ7c3Ryb2tlLWxpbmVqb2luOnJvdW5kO3N0cm9rZS13aWR0aDo0OHB4Ii8+PC9zdmc+");
 }
 .aside .toc-toggle.closed-toc:hover::before {
     background-image: url("https://cdn.jsdelivr.net/gh/ionic-team/ionicons@5.5.1/src/svg/arrow-back-outline.svg");
-	/* generated using https://dopiaza.org/tools/datauri/index.php */
+	
     background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiB2aWV3Qm94PSIwIDAgNTEyIDUxMiI+PHRpdGxlPmlvbmljb25zLXY1LWE8L3RpdGxlPjxwb2x5bGluZSBwb2ludHM9IjI0NCA0MDAgMTAwIDI1NiAyNDQgMTEyIiBzdHlsZT0iZmlsbDpub25lO3N0cm9rZTojMDAwO3N0cm9rZS1saW5lY2FwOnJvdW5kO3N0cm9rZS1saW5lam9pbjpyb3VuZDtzdHJva2Utd2lkdGg6NDhweCIvPjxsaW5lIHgxPSIxMjAiIHkxPSIyNTYiIHgyPSI0MTIiIHkyPSIyNTYiIHN0eWxlPSJmaWxsOm5vbmU7c3Ryb2tlOiMwMDA7c3Ryb2tlLWxpbmVjYXA6cm91bmQ7c3Ryb2tlLWxpbmVqb2luOnJvdW5kO3N0cm9rZS13aWR0aDo0OHB4Ii8+PC9zdmc+");
 }
 
@@ -1751,13 +1536,13 @@ pluto-tree.collapsed p-v > pre {
 	align-items: center;
 	gap: .3em;
 	font-size: 1.5em;
-	/* margin-top: -0.1em; */
+	
 	margin-bottom: 0.4em;
 	padding: 0.5rem;
 	margin-left: 0;
 	margin-right: 0;
 	font-weight: bold;
-	/* border-bottom: 2px solid rgba(0, 0, 0, 0.15); */
+	
 	position: sticky;
 	top: 0px;
 	background: var(--main-bg-color);
@@ -1825,10 +1610,10 @@ pluto-tree.collapsed p-v > pre {
 	{
 	font-family: JuliaMono, monospace;
 	font-size: .8em;
-	/* background: black; */
+	
 	font-weight: 700;
     font-style: italic;
-	color: var(--cm-var-color); /* this is stealing a variable from Pluto, but it's fine if that doesnt work */
+	color: var(--cm-var-color); 
 }
 .plutoui-toc.indent section a.pluto-docs-binding-el::before,
 .plutoui-toc.indent section a.ASSIGNEE::before
@@ -1837,7 +1622,7 @@ pluto-tree.collapsed p-v > pre {
 	opacity: .3;
 }
 
-/* ─── ToC local vars → DaisyUI (after, so it wins over Pluto's prefers-dark) ─── */
+
 .plutoui-toc {
   --main-bg-color: var(--color-base-100);
   --pluto-output-color: var(--color-base-content);
@@ -1850,9 +1635,9 @@ pluto-tree.collapsed p-v > pre {
 @media (prefers-color-scheme: dark) { :scope:not([data-theme]) .plutoui-toc { --icon-filter: none; } }
 
 
-/* ── ansi-colors.css (stdout colour) ── */
 
-/* ANSI color classes */
+
+
 
 :scope {
     --ansi-black: var(--color-base-content);
@@ -1873,7 +1658,7 @@ pluto-tree.collapsed p-v > pre {
     --ansi-bright-white: var(--color-base-content);
 }
 
-/* Foreground colors */
+
 .ansi-black-fg {
     color: var(--ansi-black);
 }
@@ -1924,7 +1709,7 @@ pluto-tree.collapsed p-v > pre {
     color: var(--ansi-bright-white);
 }
 
-/* Background colors */
+
 .ansi-black-bg {
     background-color: var(--ansi-black);
 }
@@ -1975,7 +1760,7 @@ pluto-tree.collapsed p-v > pre {
     background-color: var(--ansi-bright-white);
 }
 
-/* Some custom styles for stdout to improve contrast and readability */
+
 pluto-log-dot.Stdout {
     --ansi-red: var(--color-error, #dc2626);
     --ansi-magenta: var(--color-secondary, #7c3aed);
@@ -1993,9 +1778,9 @@ pluto-log-dot.Stdout .ansi-bright-black-fg:is(.ansi-white-bg, .ansi-bright-white
 }
 
 
-/* ── highlightjs.css (code highlight in output) ── */
 
-/* https://highlightjs.readthedocs.io/en/latest/css-classes-reference.html */
+
+
 pre code.hljs {
     display: block;
     overflow-x: auto;
@@ -2051,11 +1836,11 @@ code.hljs {
 .hljs-template-tag { color: var(--cm-color-symbol); }
 .hljs-template-variable { color: var(--cm-color-variable); }
 
-/* .hljs-addition {} */
-/* .hljs-deletion {} */
 
 
-/* ── error.css (jlerror / error cell, bare pre/code scoped) ── */
+
+
+
 
 
 * {
@@ -2103,7 +1888,7 @@ jlerror code {
 }
 
 jlerror pre {
-    /* white-space: pre-wrap; */
+    
     overflow: auto;
 
     border-left: 8px solid color-mix(in oklab, var(--color-error) 26%, transparent);
@@ -2113,11 +1898,11 @@ jlerror pre {
 jlerror pre:first-line {
     font-weight: bolder;
     line-height: 2em;
-    /* font-style: italic; */
+    
     color: var(--black);
 
-    /* padding: 6em; */
-    /* display: block; */
+    
+    
 }
 
 a {
@@ -2126,7 +1911,7 @@ a {
 }
 
 a:visited {
-    /* color: red; */
+    
 }
 
 :scope{background:transparent;max-width:none;padding:0;margin:0}
@@ -2134,7 +1919,7 @@ a:visited {
 </style>
 <div class="snap-cells">
 <div class="pl-cell"><pre class="pl-code"><code class="pl-jl">import AbstractPlutoDingetjes.Bonds</code></pre></div>
-<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-aa000003-0000-4000-8000-000000000003"><bond def="x" unique_id="syoxwibcpgrt"><input type=range value=1 min=1 max=100></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind x CoolSlider(100)</code></pre></div>
+<div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-aa000003-0000-4000-8000-000000000003"><bond def="x" unique_id="phmswxtarvbq"><input type=range value=1 min=1 max=100></bond></pluto-output><pre class="pl-code"><code class="pl-jl">@bind x CoolSlider(100)</code></pre></div>
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/plain" id="out-aa000004-0000-4000-8000-000000000004">1</pluto-output><pre class="pl-code"><code class="pl-jl">y = x^2</code></pre></div>
 <div class="pl-cell"><pluto-output class="rich_output" data-mime="text/html" id="out-aa000005-0000-4000-8000-000000000005"><div class="markdown"><p><strong>y</strong> is 1</p>
 </div></pluto-output></div>
@@ -2164,6 +1949,13 @@ a:visited {
     lifecycle.abort();
     if (waitTimer !== null) clearTimeout(waitTimer);
   }, { once: true, signal: lifecycle.signal });
+  function findHolder(b) {
+    let el = b.firstElementChild;
+    while (el && (el.tagName === "STYLE" || el.tagName === "SCRIPT" || el.tagName === "LINK")) {
+      el = el.nextElementSibling;
+    }
+    return el;
+  }
   function collectBonds() {
     const vals = {};
     root.querySelectorAll("bond[def]").forEach(function (b) {
@@ -2171,68 +1963,115 @@ a:visited {
       const valueInputs = inputs.filter(function (inp) {
         return inp.type !== "submit" && inp.type !== "reset";
       });
-      const holder = b.firstElementChild;
+      const holder = findHolder(b);
       if (!inputs.length) {
         if (holder && holder.value !== undefined) vals[b.getAttribute("def")] = ArrayBuffer.isView(holder.value) ? Array.from(holder.value) : holder.value;
         return;
       }
       function inputValue(inp) {
-      const t = inp.type;
-      // Match the shim's value_tree contract per input type: numbers as Number,
-      // checkbox as Boolean, and date/time inputs as the {__pluto_date_ms: epochMs}
-      // marker the shim decodes into a Julia DateTime (the staterequest path sends
-      // valueAsDate → msgpack Date ext → the same marker). Passing the raw string
-      // here would make value_tree treat the DateTime struct's value as undefined.
-      if (t === "range" || t === "number") return Number(inp.value);
-      else if (t === "button") {
-        // Pluto's Button displays a label on the <input>, but stores its
-        // integer click count on the wrapper element that dispatches `input`.
-        const holder = b.firstElementChild;
-        return holder && holder.value !== undefined ? holder.value : 0;
+        const t = inp.type;
+        // Match the shim's value_tree contract per input type: numbers as Number,
+        // empty/NaN numeric fields as undefined (deferring to group initial),
+        // checkbox as Boolean, and date/time inputs as {__pluto_date_ms: epochMs}.
+        if (t === "range" || t === "number") {
+          if (inp.value === "") return undefined;
+          const n = Number(inp.value);
+          return Number.isNaN(n) ? undefined : n;
+        }
+        else if (t === "button") {
+          const bh = findHolder(b);
+          return bh && bh.value !== undefined ? bh.value : 0;
+        }
+        else if (t === "checkbox") return inp.checked;
+        else if (t === "date" || t === "datetime-local" || t === "month" || t === "week" || t === "time")
+          return Number.isNaN(inp.valueAsNumber) ? undefined : { __pluto_date_ms: inp.valueAsNumber };
+        else if (inp instanceof HTMLSelectElement && inp.multiple)
+          return Array.from(inp.selectedOptions, function (o) { return o.value; });
+        return inp.value;
       }
-      else if (t === "checkbox") return inp.checked;
-      else if (t === "date" || t === "datetime-local" || t === "month" || t === "week" || t === "time")
-        return Number.isNaN(inp.valueAsNumber) ? undefined : { __pluto_date_ms: inp.valueAsNumber };
-      else if (inp instanceof HTMLSelectElement && inp.multiple)
-        return Array.from(inp.selectedOptions, function (o) { return o.value; });
-      return inp.value;
+      function collapseRadios(list) {
+        const fields = [];
+        const radioByName = new Map();
+        for (let i = 0; i < list.length; i++) {
+          const inp = list[i];
+          if (inp.type === "radio") {
+            const gname = inp.name || "__anon_radio";
+            let grp = radioByName.get(gname);
+            if (!grp) {
+              grp = { isRadioGroup: true, inputs: [] };
+              radioByName.set(gname, grp);
+              fields.push(grp);
+            }
+            grp.inputs.push(inp);
+          } else {
+            fields.push({ isRadioGroup: false, input: inp });
+          }
+        }
+        return fields;
       }
-      // Wrapper widgets such as PlutoUI.confirm expose their logical value on
-      // the wrapper.  Their descendant submit button is UI chrome, not a second
-      // field; flattening both controls produced [1, ""] and eventually tried
-      // to decode "1," as a Julia integer.  Prefer the wrapper contract whenever
-      // it exists.  Otherwise PlutoUI.combine is represented by its ordered
-      // child inputs and the bridge maps that array to the struct fields.
-      const holderIsInput = holder && holder.matches("input,select,textarea");
-      vals[b.getAttribute("def")] = holder && !holderIsInput && holder.value !== undefined
-        ? holder.value
-        : (valueInputs.length === 1 ? inputValue(valueInputs[0]) : valueInputs.map(inputValue));
+      function fieldValue(f) {
+        if (f.isRadioGroup) {
+          const checked = f.inputs.find(function (inp) { return inp.checked; });
+          return checked ? checked.value : f.inputs[0].value;
+        }
+        return inputValue(f.input);
+      }
+      const holderIsInput = holder && holder.matches("input,select,textarea,button");
+      const holderVal = holder && !holderIsInput && holder.value !== undefined
+        ? (ArrayBuffer.isView(holder.value) ? Array.from(holder.value) : holder.value)
+        : undefined;
+      if (holderVal !== undefined) {
+        vals[b.getAttribute("def")] = holderVal;
+      } else {
+        const fields = collapseRadios(valueInputs);
+        vals[b.getAttribute("def")] = fields.length === 1 ? fieldValue(fields[0]) : fields.map(fieldValue);
+      }
     });
     return vals;
   }
   function activeRenderAll() {
     return (root !== document && root.__pi_renderAll) || window.__pi_renderAll;
   }
-  async function rerender() {
+  async function rerender(dirtyBond) {
     if (lifecycle.signal.aborted || !root.isConnected) return;
     var fn = activeRenderAll();
-    if (fn) { try { await fn(collectBonds()); } catch (e) { console.warn(e); } }
+    if (fn) { try { await fn(collectBonds(), dirtyBond || null); } catch (e) { console.warn(e); } }
+  }
+  let pendingBond = null;
+  let microtaskQueued = false;
+  function scheduleRerender(bond) {
+    const def = bond ? bond.getAttribute("def") : null;
+    if (def) pendingBond = def;
+    if (microtaskQueued) return;
+    microtaskQueued = true;
+    queueMicrotask(function () {
+      const dirty = pendingBond;
+      pendingBond = null;
+      microtaskQueued = false;
+      rerender(dirty);
+    });
   }
   document.addEventListener("input", function (e) {
     var bond = e.target.closest && e.target.closest("bond[def]");
-    if (bond && root.contains(bond)) rerender();
+    if (bond && root.contains(bond)) scheduleRerender(bond);
+  }, { capture: true, signal: lifecycle.signal });
+  document.addEventListener("change", function (e) {
+    var bond = e.target.closest && e.target.closest("bond[def]");
+    if (bond && root.contains(bond)) scheduleRerender(bond);
   }, { capture: true, signal: lifecycle.signal });
   // Pluto's Button dispatches a non-bubbling `input` event on its wrapper and
-  // stops the click at the button. Capture the click, then rerender after the
-  // widget's target-phase handler increments the wrapper's numeric value.
+  // stops click propagation at the button. Capture the click on <button> or
+  // <input type="button"> and schedule via queueMicrotask after widget handlers run.
   document.addEventListener("click", function (e) {
-    var button = e.target.closest && e.target.closest('bond[def] input[type="button"]');
-    if (button && root.contains(button))
-      setTimeout(rerender, 0);
+    var btn = e.target.closest && e.target.closest('bond[def] input[type="button"], bond[def] button');
+    if (btn && btn.type !== "submit" && btn.type !== "reset") {
+      var bond = btn.closest("bond[def]");
+      if (bond && root.contains(bond)) scheduleRerender(bond);
+    }
   }, { capture: true, signal: lifecycle.signal });
   (function wait() {
     if (lifecycle.signal.aborted || !root.isConnected) return;
-    activeRenderAll() ? rerender() : (waitTimer = setTimeout(wait, 50));
+    activeRenderAll() ? rerender(null) : (waitTimer = setTimeout(wait, 50));
   })();
 })();
 </script>

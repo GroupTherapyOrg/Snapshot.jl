@@ -4,10 +4,8 @@ Please report vulnerabilities privately through GitHub Security Advisories for
 `GroupTherapyOrg/Snapshot.jl`. Do not include secrets or unpublished notebook
 content in a public issue.
 
-Snapshot.jl is currently an unreleased, pre-registration package supporting
-Julia 1.12. During this test phase, security fixes are made on the default branch;
-once registered, supported release lines and security releases will be documented
-here explicitly.
+Snapshot.jl supports Julia 1.12 and 1.13 (`~1.12, ~1.13`). Security fixes are
+made on the default branch and released in versioned updates.
 
 ## Trust model
 
@@ -16,6 +14,10 @@ here explicitly.
 - Run untrusted or community-supplied notebooks only in a disposable,
   network-restricted sandbox with no credentials and explicit CPU, memory,
   process, and filesystem limits.
+- Generated HTML, islands, and published `report.json` diagnostics are intended
+  for static hosting; build-host filesystem paths and internal wrapper symbols
+  are scrubbed from generated diagnostics, though notebook cell source code in
+  authored notebooks remains visible when cells are un-folded.
 - Generated HTML and scripts are author-controlled content. Serve them from an
   origin isolated from sessions, administration APIs, and other authors.
 - Commit or checksum-lock compiler inputs and CI actions when reproducible

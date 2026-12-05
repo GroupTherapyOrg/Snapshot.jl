@@ -14,7 +14,9 @@ const _julia_float_str = (bitsStr) => {
     if (Number.isNaN(v)) return "NaN"
     if (v === Infinity) return "Inf"
     if (v === -Infinity) return "-Inf"
-    let s = String(v)
+    if (Object.is(v, -0)) return "-0.0"
+    const a = Math.abs(v)
+    let s = (v !== 0 && (a < 1e-4 || a >= 1e6)) ? v.toExponential() : String(v)
     if (s.includes("e")) {
         s = s.replace("e+", "e")
         if (!s.split("e")[0].includes(".")) s = s.replace("e", ".0e")
@@ -26,7 +28,13 @@ const _julia_float_str = (bitsStr) => {
 const _tree_leaf = (d, t) => {
     if (d.k === "fields" && d.leaf === "datetime") return _datetime_str(d, t)
     switch (d.k) {
-        case "int": return d.w === 1 ? (t.x === "1" || t.x === "true" ? "true" : "false") : t.x
+        case "int":
+            if (d.w === 1) return t.x === "1" || t.x === "true" ? "true" : "false"
+            if (d.signed === false) {
+                const w = d.w ?? 64
+                return "0x" + BigInt.asUintN(w, BigInt(t.x)).toString(16).padStart(w >> 2, "0")
+            }
+            return t.x
         case "bits": return _julia_float_str(t.x)
         case "char": return "'" + String.fromCodePoint(Number(t.x)) + "'"
         case "str": return JSON.stringify(typeof t.s === "string" ? t.s : new TextDecoder().decode(Uint8Array.from(t.s)))

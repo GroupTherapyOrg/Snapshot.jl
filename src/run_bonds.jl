@@ -126,6 +126,7 @@ function run_bonds_get_patches(
     
     return (;
         patches,
+        state=new_state,
         t35,
         t4,
     )

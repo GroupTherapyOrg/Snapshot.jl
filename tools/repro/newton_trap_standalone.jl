@@ -1,5 +1,6 @@
 using WasmMakie
-include("/Users/daleblack/Documents/dev/GroupTherapyOrg/WasmMakie.jl/reftests/wasm_compile.jl")
+wm_root = get(ENV, "WASMMAKIE_DIR", normpath(joinpath(@__DIR__, "..", "..", "..", "WasmMakie.jl")))
+include(joinpath(wm_root, "reftests", "wasm_compile.jl"))
 using .WasmCompile
 
 straight(x0, y0, x, m) = y0 + m * (x - x0)
@@ -45,7 +46,7 @@ println("compiled: ", length(bytes), " bytes")
 dir = mktempdir()
 wasm_path = joinpath(dir, "ntrap.wasm"); write(wasm_path, bytes)
 glue_path = joinpath(dir, "glue.js"); write(glue_path, js_glue())
-checker = "/Users/daleblack/Documents/dev/GroupTherapyOrg/WasmMakie.jl/test/wasm_stream_check.js"
+checker = joinpath(wm_root, "test", "wasm_stream_check.js")
 out = try
     strip(read(`node $checker $wasm_path $glue_path ntrap`, String))
 catch e

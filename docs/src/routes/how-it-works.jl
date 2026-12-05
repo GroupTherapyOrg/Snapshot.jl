@@ -121,7 +121,7 @@
                     "), mount it with ", code("staticfiles(app, \"notebooks-static\", \"notebooks-static\")"),
                     ", and inject the fragment inside any route component. Snapshot is only needed at build time; the deployed site runs with zero Julia server.")),
             section("browser-compatibility", "Browser compatibility",
-                para("Snapshot's WasmTarget output uses WasmGC and WebAssembly JavaScript string builtins. Use a modern Chromium-based browser or Firefox with WasmGC and JS string builtins enabled. Safari does not yet implement the required string builtins."),
+                para("Snapshot's WasmTarget output uses WasmGC and WebAssembly JavaScript string builtins. Use a modern Chromium-based browser, Firefox, or Safari 26.2+ with WasmGC and JS string builtins enabled."),
                 para("Export verification uses the bundled Node JLL rather than an ambient Node executable on PATH, so verification behaves consistently across macOS, Linux, and Windows."),
                 Div(:class => "sn-card p-4 text-sm text-base-content/70",
                     Strong("Older browsers: "),
