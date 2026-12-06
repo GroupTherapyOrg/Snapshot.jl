@@ -2316,4 +2316,91 @@ end
     Pluto.SessionActions.shutdown(session, nb_toc; async=false)
 end
 
+@testset "floating-point oracle tolerance (#63)" begin
+    # Exact example from GitHub issue #63 (V8 Math.* vs OpenLibm ULP drift)
+    @test Snapshot._body_match("2.7993178177185793", "2.7993178177185802")
+    @test !Snapshot._body_match("2.7993178177185793", "2.7993178177185802"; rtol=0.0, atol=0.0)
+    @test !Snapshot._body_match("2.7993178177185793", "2.8010000000000000")
+
+    # Near-zero cancellation (e.g. sin(pi) vs 0.0) and signed zero
+    @test Snapshot._body_match("1.2246467991473532e-16", "0.0")
+    @test Snapshot._body_match("-0.0", "0.0")
+    @test Snapshot._body_match(NaN, NaN)
+    @test Snapshot._body_match(Inf, Inf)
+    @test !Snapshot._body_match(Inf, -Inf)
+    @test !Snapshot._body_match(NaN, 0.0)
+
+    # Embedded floats in Markdown/HTML, SVG paths, and Pluto treeview structures
+    @test Snapshot._body_match(
+        "<div class=\"markdown\"><p>y = 2.7993178177185793</p></div>",
+        "<div class=\"markdown\"><p>y = 2.7993178177185802</p></div>",
+    )
+    @test Snapshot._body_match(
+        "<polyline points=\"0.0,1.2345678901234567 10.0,-1.22e-16\"/>",
+        "<polyline points=\"0.0,1.2345678901234572 10.0,0.0\"/>",
+    )
+    @test Snapshot._body_match(
+        Dict("prefix" => "Vector{Float64}", "elements" => Any[[1, Any["2.7993178177185793", "text/plain"]]]),
+        Dict("prefix" => "Vector{Float64}", "elements" => Any[[1, Any["2.7993178177185802", "text/plain"]]]),
+    )
+    @test Snapshot._body_match("1.0000000f0", "1.00000001f0")
+    @test !Snapshot._body_match("1.0f0", "1.0")
+
+    # Strict exact checks for non-float data: integers, versions, booleans, Int vs Float
+    @test !Snapshot._body_match("42", "43")
+    @test !Snapshot._body_match("0.4.0", "0.4.1")
+    @test !Snapshot._body_match("v0.4.0", "v0.4.1")
+    @test !Snapshot._body_match("0", "0.0")
+    @test !Snapshot._body_match(true, 1.0)
+    @test !Snapshot._body_match(10^16 + 1, 10^16 + 2)
+
+    # Canvas command stream tolerance (WasmMakie coordinates + float tick labels)
+    host_stream = Any[
+        Dict("op" => "lineTo", "args" => Any[241.38491029384756, 88.12345678901234]),
+        Dict("op" => "fillText", "args" => Any["2.7993178177185802", 12.0, 24.0]),
+    ]
+    wasm_stream = Any[
+        Dict("op" => "lineTo", "args" => Any[241.3849102938476, 88.12345678901238]),
+        Dict("op" => "fillText", "args" => Any["2.7993178177185793", 12.0, 24.0]),
+    ]
+    bad_stream = Any[
+        Dict("op" => "lineTo", "args" => Any[245.0, 88.12345678901234]),
+        Dict("op" => "fillText", "args" => Any["2.7993178177185793", 12.0, 24.0]),
+    ]
+    @test Snapshot._stream_match(host_stream, wasm_stream)
+    @test !Snapshot._stream_match(host_stream, wasm_stream; rtol=0.0, atol=0.0)
+    @test !Snapshot._stream_match(host_stream, bad_stream)
+    @test Snapshot._stream_diff_at(host_stream, bad_stream) == 1
+
+    # Direct image/png pixel stream: +/-1 LSB quantization tolerance when enabled, exact when 0
+    png_info = (w=1, h=1, rgba=UInt8[128, 64, 32, 255])
+    stream_off1 = Any[
+        Dict("op" => "ipx_begin", "args" => Any[1, 1]),
+        Dict("op" => "ipx_push", "args" => Any[127, 64, 33, 255]),
+        Dict("op" => "ipx_blit", "args" => Any[]),
+    ]
+    stream_off2 = Any[
+        Dict("op" => "ipx_begin", "args" => Any[1, 1]),
+        Dict("op" => "ipx_push", "args" => Any[126, 64, 32, 255]),
+        Dict("op" => "ipx_blit", "args" => Any[]),
+    ]
+    @test Snapshot._verify_image_stream(png_info, stream_off1; max_channel_diff=1) === nothing
+    @test Snapshot._verify_image_stream(png_info, stream_off1; max_channel_diff=0) !== nothing
+    @test Snapshot._verify_image_stream(png_info, stream_off2; max_channel_diff=1) !== nothing
+
+    # oracle_tol validation and cache key invalidation
+    @test Snapshot._resolve_oracle_tol() == (rtol=Snapshot.DEFAULT_ORACLE_RTOL, atol=Snapshot.DEFAULT_ORACLE_ATOL)
+    @test Snapshot._resolve_oracle_tol(; oracle_tol=1e-6) == (rtol=1e-6, atol=1e-6)
+    @test Snapshot._resolve_oracle_tol(; oracle_tol=0) == (rtol=0.0, atol=0.0)
+    @test_throws ArgumentError Snapshot._resolve_oracle_tol(; oracle_rtol=-1e-8)
+    @test_throws ArgumentError Snapshot._resolve_oracle_tol(; oracle_atol=NaN)
+    @test_throws ArgumentError Snapshot._resolve_oracle_tol(; oracle_tol=Inf)
+    k_def = notebook_export_cache_key(DEMO)
+    k_strict = notebook_export_cache_key(DEMO; oracle_tol=0)
+    k_loose = notebook_export_cache_key(DEMO; oracle_tol=1e-4)
+    @test k_def != k_strict
+    @test k_def != k_loose
+    @test k_strict != k_loose
+end
+
 println("SNAPSHOT TESTS DONE")

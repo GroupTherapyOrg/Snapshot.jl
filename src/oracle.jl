@@ -285,29 +285,36 @@ function _expand_stream(host)
     out
 end
 
-# numbers compare by VALUE (host to_json says "600.0" where the JS recorder
-# logged 600 — bit-identical f64s either way), everything else exactly
-_arg_eq(a, b) = (a isa Number && b isa Number) ? Float64(a) == Float64(b) : isequal(a, b)
+# numbers compare via _float_approx_eq and strings tolerate embedded float ULP drift
+function _arg_eq(a, b; rtol::Float64=DEFAULT_ORACLE_RTOL, atol::Float64=DEFAULT_ORACLE_ATOL)::Bool
+    (a isa Bool || b isa Bool) && return a isa Bool && b isa Bool && a === b
+    if a isa Number && b isa Number
+        return _float_approx_eq(Float64(a), Float64(b); rtol, atol)
+    elseif a isa AbstractString && b isa AbstractString
+        return _string_approx_eq(String(a), String(b); rtol, atol)
+    end
+    return isequal(a, b)
+end
 
-"Op-for-op, arg-for-arg equality of two `[{op, args}]` streams."
-function _stream_match(host, wasm)::Bool
+"Op-for-op, arg-for-arg equality of two `[{op, args}]` streams within `(rtol, atol)`."
+function _stream_match(host, wasm; rtol::Float64=DEFAULT_ORACLE_RTOL, atol::Float64=DEFAULT_ORACLE_ATOL)::Bool
     (host isa AbstractVector && wasm isa AbstractVector) || return false
     length(host) == length(wasm) || return false
     for (x, y) in zip(host, wasm)
         x["op"] == y["op"] || return false
         xa, ya = x["args"], y["args"]
         length(xa) == length(ya) || return false
-        all(_arg_eq(p, q) for (p, q) in zip(xa, ya)) || return false
+        all(_arg_eq(p, q; rtol, atol) for (p, q) in zip(xa, ya)) || return false
     end
     true
 end
 
 "First differing op index (1-based) for diagnostics, or 0 when only lengths differ."
-function _stream_diff_at(host, wasm)::Int
+function _stream_diff_at(host, wasm; rtol::Float64=DEFAULT_ORACLE_RTOL, atol::Float64=DEFAULT_ORACLE_ATOL)::Int
     for i in 1:min(length(host), length(wasm))
         x, y = host[i], wasm[i]
         if x["op"] != y["op"] || length(x["args"]) != length(y["args"]) ||
-           !all(_arg_eq(p, q) for (p, q) in zip(x["args"], y["args"]))
+           !all(_arg_eq(p, q; rtol, atol) for (p, q) in zip(x["args"], y["args"]))
             return i
         end
     end
@@ -334,7 +341,12 @@ function differential_oracle(
     island::CompiledIsland;
     samples::Int=5,
     rng=Random.Xoshiro(0x15ADD5),
+    rtol::Real=DEFAULT_ORACLE_RTOL,
+    atol::Real=DEFAULT_ORACLE_ATOL,
+    oracle_tol::Union{Nothing,Real}=nothing,
 )::OracleResult
+    tol = _resolve_oracle_tol(; oracle_rtol=rtol, oracle_atol=atol, oracle_tol)
+    max_channel_diff = (tol.rtol == 0.0 && tol.atol == 0.0) ? 0 : 1
     combos = _sample_combinations(session, notebook, g, samples, rng)
     combos isa String &&
         return OracleResult(; ok=true, samples_run=0, skipped_reason=combos)
@@ -388,7 +400,7 @@ function differential_oracle(
             if c.kind == "canvas"
                 if real isa AbstractVector{UInt8}
                     png_info = _decode_png_node(real)
-                    err = _verify_image_stream(png_info, r["body"])
+                    err = _verify_image_stream(png_info, r["body"]; max_channel_diff)
                     err === nothing || (failed_cells[c.cell_id] =
                         "image/png oracle mismatch at $(g.bond_names)=$(combo): $(err)")
                 else
@@ -400,13 +412,13 @@ function differential_oracle(
                             "no replayCommands in native body (len=$(length(real)))" :
                             "native body type $(typeof(real))"
                         failed_cells[c.cell_id] =
-                            "canvas oracle: no host stream at $(g.bond_names)=$(combo) — $(diag)"
-                    elseif !_stream_match(host, r["body"])
+                            "canvas oracle: no host stream at $(g.bond_names)=$(combo) - $(diag)"
+                    elseif !_stream_match(host, r["body"]; rtol=tol.rtol, atol=tol.atol)
                         failed_cells[c.cell_id] =
-                            "canvas stream mismatch at $(g.bond_names)=$(combo): host $(length(host)) ops vs wasm $(length(r["body"])) ops, first diff at op $(_stream_diff_at(host, r["body"]))"
+                            "canvas stream mismatch at $(g.bond_names)=$(combo): host $(length(host)) ops vs wasm $(length(r["body"])) ops, first diff at op $(_stream_diff_at(host, r["body"]; rtol=tol.rtol, atol=tol.atol))"
                     end
                 end
-            elseif !_body_match(real, r["body"])
+            elseif !_body_match(real, r["body"]; rtol=tol.rtol, atol=tol.atol)
                 failed_cells[c.cell_id] =
                     "oracle mismatch at $(g.bond_names)=$(combo): wasm $(repr(r["body"])[1:min(end,120)]) != native $(repr(real)[1:min(end,120)])"
             end

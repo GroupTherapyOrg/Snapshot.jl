@@ -100,6 +100,9 @@ function notebook_export_cache_key(
     optimize=:size,
     verify::Bool=true,
     oracle_samples::Integer=5,
+    oracle_rtol::Real=DEFAULT_ORACLE_RTOL,
+    oracle_atol::Real=DEFAULT_ORACLE_ATOL,
+    oracle_tol::Union{Nothing,Real}=nothing,
     max_wasm_size_per_group::Integer=5_000_000,
     fallback_warnings::Bool=true,
     force_fallback_bonds=(),
@@ -116,6 +119,7 @@ function notebook_export_cache_key(
     SHA.update!(ctx, UInt8[0])
     SHA.update!(ctx, read(notebook_path))
     SHA.update!(ctx, UInt8[0])
+    tol = _resolve_oracle_tol(; oracle_rtol, oracle_atol, oracle_tol)
     fb = sort!(collect(String, (string(x) for x in _normalize_fallback_bonds(force_fallback_bonds))))
     opts = join([
         "islands=$(islands)",
@@ -128,6 +132,8 @@ function notebook_export_cache_key(
         "optimize=$(repr(optimize))",
         "verify=$(verify)",
         "oracle_samples=$(Int(oracle_samples))",
+        "oracle_rtol=$(tol.rtol)",
+        "oracle_atol=$(tol.atol)",
         "max_wasm_size_per_group=$(Int(max_wasm_size_per_group))",
         "fallback_warnings=$(fallback_warnings)",
         "force_fallback_bonds=$(join(fb, ','))",
