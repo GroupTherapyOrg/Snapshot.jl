@@ -197,22 +197,122 @@ function generate_wasm_islands(
             explicit[c.cell_id] = Dict("id" => c.cell_id, "ok" => true)
         end
         _cell_code(id) = begin
-            c = get(notebook.cells_dict, Base.UUID(id), nothing)
+            u = tryparse(Base.UUID, String(id))
+            u === nothing && return nothing
+            c = get(notebook.cells_dict, u, nothing)
             c === nothing ? nothing : c.code
+        end
+        _context_lines_for(src::AbstractString, active_line::Union{Nothing,Int}) = begin
+            clines = split(replace(String(src), "\r\n" => "\n"), '\n')
+            total = length(clines)
+            if active_line !== nothing && 1 <= active_line <= total
+                lo = max(1, active_line - 2)
+                hi = min(total, active_line + 2)
+                return [Dict{String,Any}(
+                    "line" => i,
+                    "text" => String(clines[i]),
+                    "active" => (i == active_line),
+                ) for i in lo:hi]
+            elseif total <= 8
+                return [Dict{String,Any}(
+                    "line" => i,
+                    "text" => String(clines[i]),
+                    "active" => false,
+                ) for i in 1:total]
+            end
+            return Dict{String,Any}[]
+        end
+        _frame_label(fr::AbstractDict, target_id::AbstractString) = begin
+            fc = get(fr, "cell", nothing)
+            fl = get(fr, "line", nothing)
+            if fc !== nothing
+                prefix = lowercase(String(fc)) == lowercase(String(target_id)) ? "Local" : "Other"
+                return fl isa Integer && fl > 0 ? "$(prefix): line $(fl)" : prefix
+            end
+            loc = get(fr, "loc", nothing)
+            return loc === nothing ? nothing : String(loc)
         end
         for cf in island.cell_failures
             rec = Dict{String,Any}("id" => cf.cell_id, "ok" => false, "reasons" => cf.reasons)
-            # the structured WasmTarget diagnostic (kind/func/construct/loc + the exact
-            # offending CELL parsed from the #==# source path) — drives the shim's card
+            # Enrich structured WasmTarget diagnostic with Pluto-style provenance:
+            # cell UUID resolution, `Local: line N` / `Other: line N` stack labels,
+            # inline `±2` source preview lines, and an actionable fix hint.
             if cf.diag !== nothing
-                rec["diag"] = cf.diag
+                diag = deepcopy(cf.diag)
                 code = _cell_code(cf.cell_id)
                 code !== nothing && (rec["code"] = code)
-                oc = get(cf.diag, "cell", nothing)
-                if oc !== nothing && oc != cf.cell_id
-                    occode = _cell_code(oc)
-                    occode !== nothing && (rec["offending_code"] = occode)
+
+                oc = get(diag, "cell", nothing)
+                fn = get(diag, "func", nothing)
+                # Fallback: if TrimVerifier dropped the filename, resolve the defining
+                # cell of a named user helper from Pluto's dependency topology.
+                if oc === nothing && fn isa AbstractString && !isempty(fn) && !_is_anonymous_func(fn)
+                    def_sym = Symbol(last(split(String(fn), '.')))
+                    def_cells = PlutoDependencyExplorer.where_assigned(notebook.topology, Set([def_sym]))
+                    if !isempty(def_cells)
+                        oc = string(first(def_cells).cell_id)
+                        diag["cell"] = oc
+                    end
                 end
+
+                # Label each stack frame Pluto-style (`Local: line N` / `Other: line N`)
+                stack = get(diag, "stack", Any[])
+                if stack isa AbstractVector
+                    call_chain = Dict{String,Any}[]
+                    for fr in stack
+                        fr isa AbstractDict || continue
+                        lbl = _frame_label(fr, cf.cell_id)
+                        fr["cell_label"] = lbl
+                        push!(call_chain, Dict{String,Any}(
+                            "func" => get(fr, "func", nothing),
+                            "sig" => get(fr, "sig", nothing),
+                            "cell" => get(fr, "cell", nothing),
+                            "line" => get(fr, "line", nothing),
+                            "loc" => get(fr, "loc", nothing),
+                            "cell_label" => lbl,
+                            "is_user_cell" => get(fr, "is_user_cell", false),
+                            "is_anon" => get(fr, "is_anon", false),
+                            "is_stdlib" => get(fr, "is_stdlib", false),
+                        ))
+                    end
+                    diag["call_chain"] = call_chain
+                end
+
+                is_other = oc !== nothing && lowercase(String(oc)) != lowercase(cf.cell_id)
+                occode = is_other ? _cell_code(oc) : nothing
+                if occode !== nothing
+                    rec["offending_code"] = occode
+                end
+
+                src_for_preview = occode !== nothing ? occode : code
+                active_line = get(diag, "line", nothing)
+                active_line_int = active_line isa Integer && active_line > 0 ? Int(active_line) : nothing
+                if src_for_preview !== nothing
+                    ctx = _context_lines_for(src_for_preview, active_line_int)
+                    if !isempty(ctx)
+                        rec["context_lines"] = ctx
+                    end
+                    if active_line_int !== nothing
+                        rec["offending_line"] = active_line_int
+                        clines = split(replace(src_for_preview, "\r\n" => "\n"), '\n')
+                        if 1 <= active_line_int <= length(clines)
+                            rec["offending_snippet"] = String(clines[active_line_int])
+                        end
+                    end
+                end
+
+                origin_label = if oc !== nothing
+                    prefix = is_other ? "Other" : "Local"
+                    active_line_int !== nothing ? "$(prefix): line $(active_line_int)" : prefix
+                else
+                    get(diag, "loc", nothing)
+                end
+                origin_label !== nothing && (diag["origin_label"] = origin_label)
+
+                hint = _diagnostic_hint(diag, src_for_preview)
+                hint !== nothing && (diag["hint"] = hint)
+
+                rec["diag"] = diag
             end
             explicit[cf.cell_id] = rec
         end
