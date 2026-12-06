@@ -68,6 +68,9 @@ function generate_wasm_islands(
     url_path::AbstractString,
     verify::Bool=true,
     oracle_samples::Integer=5,
+    oracle_rtol::Real=DEFAULT_ORACLE_RTOL,
+    oracle_atol::Real=DEFAULT_ORACLE_ATOL,
+    oracle_tol::Union{Nothing,Real}=nothing,
     max_wasm_size_per_group::Integer=5_000_000,
     fallback_warnings::Bool=true,
     force_fallback_bonds=(),
@@ -145,6 +148,9 @@ function generate_wasm_islands(
                 # not reproducible — skip initial-body check, the oracle covers them
                 initial_bodies=g.synthetic_initials ? nothing : initial_bodies,
                 verify_node=verify,
+                oracle_rtol,
+                oracle_atol,
+                oracle_tol,
                 optimize)
         end
         if island.ok && length(island.bytes) > max_wasm_size_per_group
@@ -159,7 +165,7 @@ function generate_wasm_islands(
         if island.ok && verify
             oracle = differential_oracle(
                 session, notebook, original_state, connections, g, island;
-                samples=oracle_samples)
+                samples=oracle_samples, rtol=oracle_rtol, atol=oracle_atol, oracle_tol)
             if oracle.mismatch !== nothing
                 # global oracle failure → whole group degrades
                 island = CompiledIsland(;
@@ -500,6 +506,9 @@ function export_notebook(
     islands::Bool=true,
     verify::Bool=true,
     oracle_samples::Integer=5,
+    oracle_rtol::Real=DEFAULT_ORACLE_RTOL,
+    oracle_atol::Real=DEFAULT_ORACLE_ATOL,
+    oracle_tol::Union{Nothing,Real}=nothing,
     max_wasm_size_per_group::Integer=5_000_000,
     force_fallback_bonds=(),
     optimize=:size,
@@ -551,7 +560,8 @@ function export_notebook(
             notebook_path;
             islands, therapy, theme_picker, single_file, fragment,
             fragment_dependencies, assets_base, optimize, verify,
-            oracle_samples, max_wasm_size_per_group, force_fallback_bonds,
+            oracle_samples, oracle_rtol, oracle_atol, oracle_tol,
+            max_wasm_size_per_group, force_fallback_bonds,
             baked_state, baked_notebookfile, disable_ui, pluto_cdn_root,
             shared_fonts_path,
         )
@@ -574,7 +584,8 @@ function export_notebook(
             generate_wasm_islands(
                 session, notebook, original_state;
                 output_dir, url_path=basename(notebook_path),
-                verify, oracle_samples, max_wasm_size_per_group, env_dir, optimize,
+                verify, oracle_samples, oracle_rtol, oracle_atol, oracle_tol,
+                max_wasm_size_per_group, env_dir, optimize,
                 shared_fonts_path, force_fallback_bonds)
         catch e
             if e isa InvalidFallbackBondSelection

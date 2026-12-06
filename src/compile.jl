@@ -124,15 +124,34 @@ update live, failed cells keep their original content and get decorated by
 the shim. Only group-level gates (bond types, preamble, module assembly)
 degrade the whole group.
 """
+const DEFAULT_ORACLE_RTOL = sqrt(eps(Float64))
+const DEFAULT_ORACLE_ATOL = 1e-12
+
+function _resolve_oracle_tol(;
+    oracle_rtol::Real=DEFAULT_ORACLE_RTOL,
+    oracle_atol::Real=DEFAULT_ORACLE_ATOL,
+    oracle_tol::Union{Nothing,Real}=nothing,
+)
+    rtol = oracle_tol === nothing ? Float64(oracle_rtol) : Float64(oracle_tol)
+    atol = oracle_tol === nothing ? Float64(oracle_atol) : Float64(oracle_tol)
+    (rtol < 0 || !isfinite(rtol)) && throw(ArgumentError("oracle_rtol must be finite and >= 0, got $(rtol)"))
+    (atol < 0 || !isfinite(atol)) && throw(ArgumentError("oracle_atol must be finite and >= 0, got $(atol)"))
+    return (rtol=rtol, atol=atol)
+end
+
 function compile_group(
     g::ExtractedGroup;
     initial_bodies::Union{Nothing,Dict{String,Any}}=nothing,
     verify_node::Bool=true,
     optimize=false,
+    oracle_rtol::Real=DEFAULT_ORACLE_RTOL,
+    oracle_atol::Real=DEFAULT_ORACLE_ATOL,
+    oracle_tol::Union{Nothing,Real}=nothing,
     # the notebook's package environment — activated during eval/compile so
     # notebook imports (e.g. `using Collatz`) resolve in the sandbox
     env_dir::Union{Nothing,String}=nothing,
 )::CompiledIsland
+    tol = _resolve_oracle_tol(; oracle_rtol, oracle_atol, oracle_tol)
     CF = NamedTuple{(:cell_id, :reasons, :diag),Tuple{String,Vector{String},Any}}
     failures = CF[]
     cellfail!(id, rs...; diag=nothing) =
@@ -310,7 +329,7 @@ function compile_group(
             target_meta=target_meta)
 
         if verify_node && initial_bodies !== nothing
-            result = _verify_initial_bodies(island, initial_bodies)
+            result = _verify_initial_bodies(island, initial_bodies; rtol=tol.rtol, atol=tol.atol)
             result isa String && return fail("Node verification failed globally: $result")
             if !isempty(result)
                 island = exclude_cells(island, result)
@@ -480,20 +499,69 @@ function _tree_meta!(d, T)
     return "tree leaf kind $(d["k"]) unsupported"
 end
 
-"Body comparison that tolerates representation noise: Symbol vs String keys,
-tuples vs arrays, and ignores Pluto's per-render `objectid`."
-function _body_match(a, b)::Bool
-    if a isa AbstractString || a isa Number || a isa Bool
-        return string(a) == string(b)
+# Matches floating-point literals with an explicit decimal point or exponent
+# (excludes plain integers, dotted version triples like 0.4.1, and identifiers).
+const _FLOAT_TOKEN_RE = r"(?<![A-Za-z0-9_.])[-+]?(?:\d+\.\d+(?:[eEfF][-+]?\d+)?|\d+\.(?![A-Za-z0-9_.])(?:[eEfF][-+]?\d+)?|\.\d+(?:[eEfF][-+]?\d+)?|\d+[eEfF][-+]?\d+)(?![A-Za-z0-9_.])"
+
+function _float_approx_eq(x::Float64, y::Float64; rtol::Float64=DEFAULT_ORACLE_RTOL, atol::Float64=DEFAULT_ORACLE_ATOL)::Bool
+    isnan(x) && isnan(y) && return true
+    (isnan(x) || isnan(y)) && return false
+    isinf(x) && isinf(y) && return signbit(x) == signbit(y)
+    (isinf(x) || isinf(y)) && return false
+    (rtol == 0.0 && atol == 0.0) && return x == y
+    return isapprox(x, y; rtol, atol)
+end
+
+function _parse_float_token(s::AbstractString)::Union{Float64,Nothing}
+    norm = occursin('f', s) || occursin('F', s) ? replace(s, 'f' => 'e', 'F' => 'e') : s
+    return tryparse(Float64, norm)
+end
+
+function _string_approx_eq(sa::String, sb::String; rtol::Float64=DEFAULT_ORACLE_RTOL, atol::Float64=DEFAULT_ORACLE_ATOL)::Bool
+    sa == sb && return true
+    (rtol == 0.0 && atol == 0.0) && return false
+    ma = collect(eachmatch(_FLOAT_TOKEN_RE, sa))
+    isempty(ma) && return false
+    mb = collect(eachmatch(_FLOAT_TOKEN_RE, sb))
+    length(ma) == length(mb) || return false
+    pos_a = firstindex(sa)
+    pos_b = firstindex(sb)
+    for (xa, xb) in zip(ma, mb)
+        SubString(sa, pos_a, prevind(sa, xa.offset)) == SubString(sb, pos_b, prevind(sb, xb.offset)) || return false
+        ta, tb = xa.match, xb.match
+        # Keep Float32 literals ("1.0f0") distinct from Float64 literals ("1.0")
+        (occursin('f', ta) || occursin('F', ta)) == (occursin('f', tb) || occursin('F', tb)) || return false
+        fa = _parse_float_token(ta)
+        fb = _parse_float_token(tb)
+        (fa !== nothing && fb !== nothing && _float_approx_eq(fa, fb; rtol, atol)) || return false
+        pos_a = nextind(sa, xa.offset + ncodeunits(ta) - 1)
+        pos_b = nextind(sb, xb.offset + ncodeunits(tb) - 1)
+    end
+    return SubString(sa, pos_a) == SubString(sb, pos_b)
+end
+
+"Body comparison that tolerates representation noise (Symbol vs String keys,
+tuples vs arrays, Pluto's per-render `objectid`) and floating-point ULP drift
+within `(rtol, atol)` while keeping integers, booleans, and non-float text exact."
+function _body_match(a, b; rtol::Float64=DEFAULT_ORACLE_RTOL, atol::Float64=DEFAULT_ORACLE_ATOL)::Bool
+    if a isa Bool || b isa Bool
+        return a isa Bool && b isa Bool && a === b
+    elseif a isa Integer && b isa Integer
+        return a == b
+    elseif a isa AbstractFloat && b isa AbstractFloat
+        return _float_approx_eq(Float64(a), Float64(b); rtol, atol)
+    elseif a isa AbstractString || a isa Number
+        (b isa AbstractString || b isa Number) || return false
+        return _string_approx_eq(string(a), string(b); rtol, atol)
     elseif a isa AbstractDict
         b isa AbstractDict || return false
         ka = Set(string(k) for k in keys(a) if string(k) != "objectid")
         kb = Set(string(k) for k in keys(b) if string(k) != "objectid")
         ka == kb || return false
-        return all(_body_match(_dget(a, k), _dget(b, k)) for k in ka)
+        return all(_body_match(_dget(a, k), _dget(b, k); rtol, atol) for k in ka)
     elseif a isa Union{Tuple,AbstractVector}
         (b isa Union{Tuple,AbstractVector} && length(a) == length(b)) || return false
-        return all(_body_match(x, y) for (x, y) in zip(a, b))
+        return all(_body_match(x, y; rtol, atol) for (x, y) in zip(a, b))
     elseif a isa Symbol || a isa MIME
         return string(a) == string(b)
     end
@@ -671,7 +739,7 @@ function _ipx_stream_rgba(stream)
     return (w=w, h=h, rgba=rgba)
 end
 
-function _verify_image_stream(png_info, stream)::Union{Nothing,String}
+function _verify_image_stream(png_info, stream; max_channel_diff::Int=1)::Union{Nothing,String}
     png_info === nothing && return "could not decode native image/png bytes"
     parsed = _ipx_stream_rgba(stream)
     parsed isa String && return parsed
@@ -681,12 +749,17 @@ function _verify_image_stream(png_info, stream)::Union{Nothing,String}
     if parsed.rgba != png_info.rgba
         n = min(length(parsed.rgba), length(png_info.rgba))
         for p in 1:4:n
-            if parsed.rgba[p:(p + 3)] != png_info.rgba[p:(p + 3)]
+            diff = max(
+                abs(Int(parsed.rgba[p]) - Int(png_info.rgba[p])),
+                abs(Int(parsed.rgba[p + 1]) - Int(png_info.rgba[p + 1])),
+                abs(Int(parsed.rgba[p + 2]) - Int(png_info.rgba[p + 2])),
+                abs(Int(parsed.rgba[p + 3]) - Int(png_info.rgba[p + 3])),
+            )
+            if diff > max_channel_diff
                 px = (p - 1) ÷ 4
                 return "image pixel mismatch at ($(px % parsed.w),$(px ÷ parsed.w)): wasm $(parsed.rgba[p:(p + 3)]) != native $(png_info.rgba[p:(p + 3)])"
             end
         end
-        return "image pixels differ"
     end
     return nothing
 end
@@ -701,7 +774,13 @@ won't instantiate etc.), else `Dict{String,String}` of failing cell ids =>
 reason (empty = all good). Each export call is individually try/caught so
 one trapping cell doesn't poison the others.
 """
-function _verify_initial_bodies(island::CompiledIsland, initial_bodies::Dict{String,Any})
+function _verify_initial_bodies(
+    island::CompiledIsland,
+    initial_bodies::Dict{String,Any};
+    rtol::Float64=DEFAULT_ORACLE_RTOL,
+    atol::Float64=DEFAULT_ORACLE_ATOL,
+)
+    max_channel_diff = (rtol == 0.0 && atol == 0.0) ? 0 : 1
     atrees = [bridge_value_to_tree(island.arg_descs[j], island.initial_values[j])
               for j in eachindex(island.arg_descs)]
     cdescs = Dict(c.cell_id => c.desc for c in island.cells if c.kind == "tree")
@@ -783,9 +862,9 @@ function _verify_initial_bodies(island::CompiledIsland, initial_bodies::Dict{Str
                 failed[c.cell_id] = "wasm call failed: $(_scrub_diagnostic_text(string(r === nothing ? "missing" : r["err"])))"
             elseif c.kind == "canvas" && expected isa AbstractVector{UInt8}
                 png_info = _decode_png_node(expected)
-                err = _verify_image_stream(png_info, r["body"])
+                err = _verify_image_stream(png_info, r["body"]; max_channel_diff)
                 err === nothing || (failed[c.cell_id] = "initial image/png mismatch: $(err)")
-            elseif !_body_match(expected, r["body"])
+            elseif !_body_match(expected, r["body"]; rtol, atol)
                 failed[c.cell_id] = "initial body mismatch: wasm $(repr(r["body"])[1:min(end,150)]) != original $(repr(expected)[1:min(end,150)])"
             end
         end
