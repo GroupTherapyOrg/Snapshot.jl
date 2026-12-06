@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/GroupTherapyOrg/Snapshot.jl/compare/v0.4.0...v0.4.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* Use `isapprox` floating-point tolerance (`oracle_rtol = sqrt(eps(Float64))`, `oracle_atol = 1e-12`, configurable via `oracle_tol` / `oracle_rtol` / `oracle_atol`) across scalar/treeview outputs, embedded Markdown/HTML/SVG floats, WasmMakie canvas command streams, and `+/-1` LSB `image/png` pixel rounding ([#63](https://github.com/GroupTherapyOrg/Snapshot.jl/issues/63), [#78](https://github.com/GroupTherapyOrg/Snapshot.jl/pull/78))
+
 ## [0.4.0](https://github.com/GroupTherapyOrg/Snapshot.jl/compare/v0.3.2...v0.4.0) (2026-12-05)
 
 
