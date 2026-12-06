@@ -263,7 +263,7 @@ function compile_group(
             catch e
                 cellfail!(p.cell_id,
                     "$(kind === :canvas ? "canvas render" : "WasmTarget") compile failed: $(_scrub_diagnostic_text(sprint(showerror, e))[1:min(end, 1200)])";
-                    diag=classify_compiler_error(e))
+                    diag=classify_compiler_error(e; cell_id=string(p.cell_id)))
                 continue
             end
             push!(survivors, (f, p, kind, tree_desc, tree_rt, canvas_desc))

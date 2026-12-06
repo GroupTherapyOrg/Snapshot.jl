@@ -476,43 +476,71 @@ function _is_pkg_setup_expr(ex)
         f.args[2].value in (:activate, :instantiate, :resolve, :add, :develop, :status)
 end
 
-"Split a cell's parsed expr into (preamble_exprs, body_exprs).
+"Split a cell's parsed expr into `(preamble_exprs, body_exprs, body_lines)`.
 `:toplevel` wrappers (e.g. from a trailing `;` in the cell) flatten like
-`:block`s — their contents are ordinary statements."
-function _split_preamble(ex, bond_names::Set{Symbol}=Set{Symbol}())
+`:block`s. `body_lines[i]` holds the closest preceding `LineNumberNode` (or
+`nothing`) for `body_exprs[i]` so cell-body stack frames keep their exact
+Pluto `#==#<uuid>:line` source location."
+function _split_preamble_with_lines(
+    ex,
+    bond_names::Set{Symbol}=Set{Symbol}(),
+    current_line::Union{Nothing,LineNumberNode}=nothing,
+)
     pre, body = Expr[], Any[]
+    body_lines = Union{Nothing,LineNumberNode}[]
     exprs = (ex isa Expr && ex.head in (:block, :toplevel)) ? ex.args : [ex]
+    lnn = current_line
     for sub in exprs
         sub === nothing && continue
-        sub isa LineNumberNode && continue
-        sub = _unwrap_docstring(sub)   # `@doc "…" function f…` → bare funcdef (hoistable)
+        if sub isa LineNumberNode
+            lnn = sub
+            continue
+        end
+        sub = _unwrap_docstring(sub)   # `@doc "…" function f…` -> bare funcdef (hoistable)
         if sub isa Expr && sub.head in (:block, :toplevel)
-            spre, sbody = _split_preamble(sub, bond_names)
+            spre, sbody, slines = _split_preamble_with_lines(sub, bond_names, lnn)
             append!(pre, spre)
             append!(body, sbody)
+            append!(body_lines, slines)
+            if !isempty(slines) && slines[end] !== nothing
+                lnn = slines[end]
+            end
         elseif _is_pkg_setup_expr(sub)
             continue
         elseif _is_preamble_expr(sub)
             push!(pre, sub)
         elseif _is_funcdef_expr(sub) && _funcdef_hoistable(sub, bond_names)
-            # named def that does NOT close over a bond → hoist to top level
+            # named def that does NOT close over a bond -> hoist to top level
             push!(pre, sub)
         else
             push!(body, _strip_toplevel_type_annot(sub))
+            push!(body_lines, lnn)
         end
     end
+    (pre, body, body_lines)
+end
+
+"Split a cell's parsed expr into (preamble_exprs, body_exprs)."
+function _split_preamble(ex, bond_names::Set{Symbol}=Set{Symbol}())
+    pre, body, _ = _split_preamble_with_lines(ex, bond_names)
     (pre, body)
 end
 
 _has_parse_error(ex) = ex isa Expr &&
     (ex.head in (:error, :incomplete) || any(_has_parse_error, ex.args))
 
-function _parse_cell(cell::Cell)
+function _cell_filename(cell::Cell; notebook_path::AbstractString="")::String
+    base = isempty(notebook_path) ? "cell" : basename(String(notebook_path))
+    return "$(base)#==#$(cell.cell_id)"
+end
+
+function _parse_cell(cell::Cell; notebook_path::AbstractString="")
     # Pluto cells are complete source units, not necessarily one expression.
     # `Meta.parse` silently stops after the first expression and reports an
-    # otherwise harmless trailing comment/newline as an extra token. Parsing
-    # the whole cell also preserves ordinary multi-expression Julia cells.
-    ex = Meta.parseall(cell.code)
+    # otherwise harmless trailing comment/newline as an extra token. Passing
+    # Pluto's `<file>#==#<uuid>` filename preserves exact cell UUIDs and line
+    # numbers through sandbox evaluation and WasmTarget/TrimVerifier stacktraces.
+    ex = Meta.parseall(cell.code; filename=_cell_filename(cell; notebook_path))
     _has_parse_error(ex) ? nothing : ex
 end
 
@@ -695,7 +723,7 @@ function _notebook_import_index(session, notebook, original_state=nothing;
     end
     try
     for cell in notebook.cells
-        ex = _parse_cell(cell)
+        ex = _parse_cell(cell; notebook_path=notebook.path)
         ex === nothing && continue
         preamble, _ = _split_preamble(ex)
         for import_expr in preamble
@@ -1060,9 +1088,17 @@ end
 # ─────────────────────────────────────────────────────────────────────────────
 
 "Rewrite a cell's body exprs so the cell's VALUE lands in `val_sym`."
-function _capture_value!(stmts::Vector{Any}, body::Vector{Any}, val_sym::Symbol)
+function _capture_value!(
+    stmts::Vector{Any},
+    body::Vector{Any},
+    val_sym::Symbol;
+    lines::AbstractVector=Union{Nothing,LineNumberNode}[],
+)
     isempty(body) && return false
     for (i, ex) in enumerate(body)
+        if i <= length(lines) && lines[i] !== nothing
+            push!(stmts, lines[i])
+        end
         last = i == length(body)
         if last
             if ex isa Expr && ex.head === :(=) && ex.args[1] isa Symbol
@@ -1108,7 +1144,7 @@ function _plan_cell(
     cr === nothing && return fail("cell has no output in original state")
     is_bind_cell(cell) && return fail("dependent cell re-defines a bond (bond-defines-bond): unsupported")
 
-    ex = _parse_cell(cell)
+    ex = _parse_cell(cell; notebook_path=notebook.path)
     ex === nothing && return fail("cell failed to parse")
 
     # Output-suppressed cells (`…;`) render to an EMPTY body natively — Pluto
@@ -1141,13 +1177,22 @@ function _plan_cell(
     preamble = Expr[]
     stmts = Any[]
     for up in _upstream_closure(topology, cell)
-        upex = _parse_cell(up)
+        upex = _parse_cell(up; notebook_path=notebook.path)
         upex === nothing && return fail("upstream cell $(up.cell_id) failed to parse")
-        pre, body = _split_preamble(upex, bonds)
+        pre, body, ulines = _split_preamble_with_lines(upex, bonds)
         append!(preamble, pre)
-        # bond-independent + all-bakeable → bake the values, drop the producer
+        # bond-independent + all-bakeable -> bake the values, drop the producer
         baked = up in dep_set ? nothing : _try_bake_cell(session, notebook, up, topology)
-        append!(stmts, baked === nothing ? body : baked)
+        if baked === nothing
+            for (i, stmt) in enumerate(body)
+                if i <= length(ulines) && ulines[i] !== nothing
+                    push!(stmts, ulines[i])
+                end
+                push!(stmts, stmt)
+            end
+        else
+            append!(stmts, baked)
+        end
     end
 
     # C-P12: `using` cells are not reliably in the upstream closure —
@@ -1171,8 +1216,8 @@ function _plan_cell(
             push!(preamble, pe)
     end
 
-    # The target cell itself → value capture + body strategy
-    pre_t, body_t = _split_preamble(ex, bonds)
+    # The target cell itself -> value capture + body strategy
+    pre_t, body_t, body_t_lines = _split_preamble_with_lines(ex, bonds)
     append!(preamble, pre_t)
     val = gensym(:cellval)
 
@@ -1198,7 +1243,7 @@ function _plan_cell(
     body_string_expr = if skeleton !== nothing
         skeleton
     elseif mime == "text/plain"
-        _capture_value!(stmts, body_t, val) || return fail("empty cell body")
+        _capture_value!(stmts, body_t, val; lines=body_t_lines) || return fail("empty cell body")
         # Pluto's text/plain body is repr-flavoured: bare Strings render WITH
         # quotes/escapes. The function object is interpolated directly so the
         # sandbox eval resolves it regardless of module context.
@@ -1207,21 +1252,21 @@ function _plan_cell(
         # non-md HTML cells: support values that ARE html wrappers (html"…" →
         # Docs.HTML{String}) or raw strings; anything needing real show()
         # machinery probe-fails honestly at compile
-        _capture_value!(stmts, body_t, val) || return fail("empty cell body")
+        _capture_value!(stmts, body_t, val; lines=body_t_lines) || return fail("empty cell body")
         :($(_html_body)($val))
     elseif mime == "application/vnd.pluto.stacktrace+object"
         # the cell ERRORED in the headless initial run (e.g. missing bond) —
         # optimistically render text/plain; initial verify is skipped for
         # synthetic groups and the oracle judges real values
-        _capture_value!(stmts, body_t, val) || return fail("empty cell body")
+        _capture_value!(stmts, body_t, val; lines=body_t_lines) || return fail("empty cell body")
         :($(_plain_body)($val))
     elseif mime == "image/png"
         # C-P1: matrix-of-color cells — the probe in compile.jl replaces the
         # honest _png_body fallback with a pixel-pushing render wrapper
-        _capture_value!(stmts, body_t, val) || return fail("empty cell body")
+        _capture_value!(stmts, body_t, val; lines=body_t_lines) || return fail("empty cell body")
         :($(_png_body)($val))
     elseif mime == "application/vnd.pluto.tree+object"
-        _capture_value!(stmts, body_t, val) || return fail("empty cell body")
+        _capture_value!(stmts, body_t, val; lines=body_t_lines) || return fail("empty cell body")
         # raw value out; compile-time discovers the concrete type and attaches
         # the bridge read descriptor (leaf/shape gates live in compile)
         body_kind = :tree
@@ -1249,8 +1294,16 @@ function _plan_cell(
             push!(bake_inject, Expr(:(=), n, _bake_select_expr(keyarg, bake)))
         end
     end
-    fn_expr = Expr(:function, Expr(:tuple, args...),
-                   Expr(:block, bake_inject..., stmts..., :(return $body_string_expr)))
+    cell_lnn = LineNumberNode(1, Symbol(_cell_filename(cell; notebook_path=notebook.path)))
+    fn_body = Any[cell_lnn]
+    append!(fn_body, bake_inject)
+    append!(fn_body, stmts)
+    if skeleton !== nothing
+        skel_lnn = !isempty(body_t_lines) && body_t_lines[1] !== nothing ? body_t_lines[1] : cell_lnn
+        push!(fn_body, skel_lnn)
+    end
+    push!(fn_body, :(return $body_string_expr))
+    fn_expr = Expr(:function, Expr(:tuple, args...), Expr(:block, fn_body...))
 
     (CellPlan(; cell_id=id, mime, export_name, fn_expr, ok=true, body_kind), preamble)
 end
@@ -1737,7 +1790,8 @@ function _build_bond_transform_preamble(
     n::Symbol,
     info,
     observed_type::DataType,
-    import_index,
+    import_index;
+    notebook_path::AbstractString="",
 )
     fn_sym = Symbol("_snap_bond_tf_", n)
     raw_T = typeof(info.raw_initial)
@@ -1760,7 +1814,7 @@ function _build_bond_transform_preamble(
     bcells = PlutoDependencyExplorer.where_assigned(topology, Set([n]))
     isempty(bcells) && return nothing
     bcell = bcells[1]
-    bex = _parse_cell(bcell)
+    bex = _parse_cell(bcell; notebook_path)
     bex === nothing && return nothing
     wexpr = _find_bind_widget_expr(bex, n)
     wexpr === nothing && return nothing
@@ -1775,7 +1829,7 @@ function _build_bond_transform_preamble(
         push!(pre, entry.expr)
     end
     for up in _upstream_closure(topology, bcell)
-        upex = _parse_cell(up)
+        upex = _parse_cell(up; notebook_path)
         upex === nothing && return nothing
         spre, sbody = _split_preamble(upex, Set([n]))
         append!(pre, spre)
@@ -1993,7 +2047,7 @@ function extract_groups(
                     built = (ct.inner_kind in (:img_coord_picker, :slider_range, :identity) &&
                              ct.raw_initial !== nothing &&
                              bridge_args_supported(typeof(ct.raw_initial))) ?
-                        _build_bond_transform_preamble(topology, n, ct, typeof(v), import_index) :
+                        _build_bond_transform_preamble(topology, n, ct, typeof(v), import_index; notebook_path=notebook.path) :
                         nothing
                     if built !== nothing
                         bake = (:fn, built.fn_sym)

@@ -1957,6 +1957,149 @@ string(grab_bag(Int64(x)))
     end
 end
 
+@testset "Pluto-grade Wasm diagnostic provenance, root-cause ranking, & line preview" begin
+    # 1. `_parse_cell` & `_split_preamble_with_lines` preserve Pluto `#==#<uuid>` filenames and lines
+    cell_u = Base.UUID("bb00000a-0000-4000-8000-00000000000a")
+    c_helper = Pluto.Cell(cell_u, """
+function grab_bag_total(j::Int64)
+\titems = Any[j, 2.5, "three"]
+\ttotal = 0
+\tfor it in items
+\t\ttotal += it isa String ? length(it) : it
+\tend
+\ttotal
+end
+""")
+    ex_h = Snapshot._parse_cell(c_helper; notebook_path="/tmp/wasm_diagnostics.jl")
+    @test ex_h !== nothing
+    pre_h, body_h, lines_h = Snapshot._split_preamble_with_lines(ex_h, Set([:k]))
+    @test length(pre_h) == 1
+    @test isempty(body_h)
+    @test isempty(lines_h)
+    @test occursin("wasm_diagnostics.jl#==#bb00000a-0000-4000-8000-00000000000a", string(pre_h[1]))
+
+    # 2. `_parse_trim_verifier_text` + `_pick_primary_diagnostic` ranks named helper root cause
+    #    above outer anonymous `#2` cell wrapper, cascades, and Base stdlib frames (WasmTarget v0.8 format)
+    sample_v08 = """
+WasmTarget rejects _snap_probe_1(): outside the strict subset: Verifier error #1: unresolved call from statement string(grab_bag_total(k::Int64)::Any)::Any
+Provenance (origin of abstract type):
+  - stmt %4 :: Any originates at `grab_bag_total(k::Int64)::Any` (@ wasm_diagnostics.jl#==#bb00000b-0000-4000-8000-00000000000b:1)
+  - callee `MethodInstance for grab_bag_total(::Int64)` returns Any via ReturnNode(s): (Any) at wasm_diagnostics.jl#==#bb00000a-0000-4000-8000-00000000000a:7
+Stacktrace:
+ [1] (::var"#2#3")(::Int64)
+   @ wasm_diagnostics.jl#==#bb00000b-0000-4000-8000-00000000000b:1
+ [2] _snap_probe_1()
+   @ /Users/runner/Snapshot.jl/src/compile.jl:88
+
+Verifier error #2 (cascading from #1): unresolved call from statement (%3::String * %5::Any)::Union{Missing, String}
+
+Verifier error #3: unresolved call from statement Base.convert(NamedTuple, x::NamedTuple)::NamedTuple
+Stacktrace:
+ [1] push!(::Vector{Any}, ::NamedTuple)
+   @ Base ./array.jl:1288
+ [2] (::var"#2#3")(::Int64)
+   @ wasm_diagnostics.jl#==#bb00000b-0000-4000-8000-00000000000b:1
+
+Verifier error #4: unresolved call from statement (+)(total::Any, it::Any)::Any
+Stacktrace:
+ [1] grab_bag_total(j::Int64)
+   @ wasm_diagnostics.jl#==#bb00000a-0000-4000-8000-00000000000a:5
+ [2] (::var"#2#3")(::Int64)
+   @ wasm_diagnostics.jl#==#bb00000b-0000-4000-8000-00000000000b:1
+ [3] _snap_probe_1()
+   @ /Users/runner/Snapshot.jl/src/compile.jl:88
+"""
+    parsed = Snapshot._parse_trim_verifier_text(sample_v08)
+    @test length(parsed) == 4
+    @test parsed[1]["index"] == 1
+    @test !parsed[1]["cascading"]
+    @test length(parsed[1]["provenance"]) == 2
+    @test parsed[2]["cascading"] == true
+    @test parsed[4]["func"] == "grab_bag_total"
+    @test parsed[4]["cell"] == "bb00000a-0000-4000-8000-00000000000a"
+    @test parsed[4]["line"] == 5
+
+    primary = Snapshot._pick_primary_diagnostic(parsed, "bb00000b-0000-4000-8000-00000000000b")
+    @test primary["func"] == "grab_bag_total"
+    @test primary["cell"] == "bb00000a-0000-4000-8000-00000000000a"
+    @test primary["line"] == 5
+    @test occursin("(+)(total::Any, it::Any)::Any", primary["construct"])
+    @test length(primary["stack"]) == 2
+    @test primary["stack"][1]["sig"] == "grab_bag_total(j::Int64)"
+    @test primary["stack"][2]["is_anon"] == true
+    @test primary["stack"][2]["func"] === nothing
+
+    # 3. Live end-to-end export of featured wasm_diagnostics.jl verifies helper provenance & LinePreview
+    feat_diag = joinpath(@__DIR__, "notebooks", "featured", "wasm_diagnostics.jl")
+    mktempdir() do dir
+        diag_copy = joinpath(dir, "wasm_diagnostics.jl")
+        cp(feat_diag, diag_copy)
+        nb_wd = Pluto.SessionActions.open(session, diag_copy; run_async=false)
+        st_wd = Pluto.notebook_to_js(nb_wd)
+        Snapshot.generate_wasm_islands(session, nb_wd, st_wd; output_dir=dir, url_path="wasm_diagnostics.jl", verify=false)
+        rep = JSON.parsefile(joinpath(dir, "wasm_diagnostics.islands", "report.json"))
+        fb_group = only(filter(g -> g["judgement"] == "fallback", rep))
+        cell_rep = only(fb_group["cells"])
+        d = cell_rep["diag"]
+        @test d["func"] == "grab_bag_total"
+        @test d["cell"] == "bb00000a-0000-4000-8000-00000000000a"
+        @test d["line"] == 5
+        @test d["origin_label"] == "Other: line 5"
+        @test occursin(": ", d["construct"])
+        @test occursin("Any[", d["hint"])
+        @test cell_rep["offending_line"] == 5
+        @test occursin("total +=", cell_rep["offending_snippet"])
+        @test occursin("function grab_bag_total", cell_rep["offending_code"])
+        @test any(row -> row["line"] == 5 && row["active"] == true, cell_rep["context_lines"])
+        @test length(d["call_chain"]) == 2
+        @test d["call_chain"][1]["cell_label"] == "Other: line 5"
+        @test d["call_chain"][2]["cell_label"] == "Local: line 1"
+        @test !occursin("#2", JSON.json(d["call_chain"]))
+        Pluto.SessionActions.shutdown(session, nb_wd; async=false)
+    end
+
+    # 4. Direct cell-local failure (no helper function) reports `Local: line N` without leaking `#2`
+    mktempdir() do dir
+        local_nb = joinpath(dir, "local_diag.jl")
+        write(local_nb, """
+### A Pluto.jl notebook ###
+# v0.20.24
+
+using Markdown
+
+macro bind(def, element)
+    return :(global \$(esc(def)) = 1; \$(esc(element)))
+end
+
+# ╔═╡ e1000001-0000-4000-8000-000000000001
+@bind x html"<input type=range min=1 max=5 value=1>"
+
+# ╔═╡ e1000002-0000-4000-8000-000000000002
+begin
+\tbag = Any[x, "hello"]
+\tbag[1] + 1
+end
+
+# ╔═╡ Cell order:
+# ╠═e1000001-0000-4000-8000-000000000001
+# ╠═e1000002-0000-4000-8000-000000000002
+""")
+        nb_l = Pluto.SessionActions.open(session, local_nb; run_async=false)
+        st_l = Pluto.notebook_to_js(nb_l)
+        Snapshot.generate_wasm_islands(session, nb_l, st_l; output_dir=dir, url_path="local_diag.jl", verify=false)
+        rep = JSON.parsefile(joinpath(dir, "local_diag.islands", "report.json"))
+        cell_rep = only(rep[1]["cells"])
+        d = cell_rep["diag"]
+        @test d["cell"] == "e1000002-0000-4000-8000-000000000002"
+        @test d["func"] === nothing
+        @test startswith(d["origin_label"], "Local:")
+        @test !haskey(cell_rep, "offending_code")
+        @test !isempty(cell_rep["context_lines"])
+        @test occursin("Any[", d["hint"])
+        Pluto.SessionActions.shutdown(session, nb_l; async=false)
+    end
+end
+
 @testset "P0-5: image/png PNG decoding, initial verification, & oracle verification" begin
     if HAS_NODE
         # Generate valid 2x2 RGBA PNG via Node zlib and test _decode_png_node + _verify_image_stream
