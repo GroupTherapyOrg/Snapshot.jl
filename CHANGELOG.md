@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/GroupTherapyOrg/Snapshot.jl/compare/v0.3.2...v0.4.0) (2026-12-05)
+
+
+### Breaking Changes
+
+* Require `Pluto >= 1.1` so `Snapshot.jl` resolves on `HTTP 2.x` alongside `Therapy.jl` and `Recall.jl` in a single Julia environment ([#76](https://github.com/GroupTherapyOrg/Snapshot.jl/pull/76))
+* Regenerate `assets/pluto-output.css` for `Pluto 1.1`
+
 ## [0.2.1](https://github.com/GroupTherapyOrg/Snapshot.jl/compare/v0.2.0...v0.2.1) (2026-07-22)
 
 
